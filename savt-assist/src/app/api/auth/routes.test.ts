@@ -37,13 +37,13 @@ beforeEach(() => {
 describe('POST /api/auth/login', () => {
   it('успех: access_token и user в теле, refresh_token только в HttpOnly cookie', async () => {
     post.mockResolvedValue({ data: { access_token: 'AT', refresh_token: 'RT' } })
-    get.mockResolvedValue({ data: { id: 1, role: 'admin' } })
+    get.mockResolvedValue({ data: { id: 1, role: 'admin', must_change_password: true } })
 
     const res = await login(json({ login: 'a', password: 'b' }))
     const body = await res.json()
 
     expect(res.status).toBe(200)
-    expect(body).toEqual({ access_token: 'AT', user: { id: 1, role: 'admin' } })
+    expect(body).toEqual({ access_token: 'AT', user: { id: 1, role: 'admin', must_change_password: true } })
     expect(JSON.stringify(body)).not.toContain('RT')
     expect(setCookie(res)).toContain('refresh_token=RT')
     expect(setCookie(res).toLowerCase()).toContain('httponly')
@@ -86,7 +86,7 @@ describe('POST /api/auth/refresh', () => {
     const body = await res.json()
     expect(body).toEqual({ access_token: 'AT2' })
     expect(setCookie(res)).toContain('refresh_token=NEW1')
-    expect(post).toHaveBeenCalledWith(expect.stringContaining('/auth/refresh'), { refresh_token: 'OLD1' })
+    expect(post).toHaveBeenCalledWith(expect.stringContaining('/auth/refresh'), { refresh_token: 'OLD1' }, { timeout: 10_000 })
   })
 
   it('параллельные запросы с одним токеном дают один вызов бэкенда (иначе бэкенд оборвёт все сессии)', async () => {
@@ -103,6 +103,14 @@ describe('POST /api/auth/refresh', () => {
     const res = await refresh(plain())
     expect(res.status).toBe(401)
     expect(setCookie(res)).toMatch(/refresh_token=;/)
+  })
+
+  it.each([[undefined, 503], [500, 503], [429, 429]])('временный сбой API %s сохраняет cookie', async (upstream, status) => {
+    jar.values.refresh_token = `TEMP-${status}`
+    post.mockRejectedValueOnce(upstream ? axiosError(upstream, {}) : new Error('down'))
+    const res = await refresh(plain())
+    expect(res.status).toBe(status)
+    expect(setCookie(res)).toBe('')
   })
 
   it('после отказа следующий заход получает честный ответ бэкенда, а не закэшированный отказ', async () => {

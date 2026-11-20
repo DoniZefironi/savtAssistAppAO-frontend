@@ -116,12 +116,15 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
     queryFn: () => projectsApi.getOne(projectId),
   })
 
-  useEffect(() => {
-    if (!project) return
-    setParentId(project.parent_project_id)
-    setWarrantyFrom(toDateInput(project.warranty_starts_at))
-    setWarrantyTo(toDateInput(project.warranty_ends_at))
-  }, [project])
+  const [previousProject, setPreviousProject] = useState<typeof project>()
+  if (project !== previousProject) {
+    setPreviousProject(project)
+    if (project) {
+      setParentId(project.parent_project_id)
+      setWarrantyFrom(toDateInput(project.warranty_starts_at))
+      setWarrantyTo(toDateInput(project.warranty_ends_at))
+    }
+  }
 
   // Только название нужно для хлебной крошки над заголовком — не грузим
   // список шкафов родителя, поэтому не переиспользуем ['project', parentId].

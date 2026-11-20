@@ -5,16 +5,11 @@ import { API_URL } from '@/lib/api/base-url'
 import { refreshCookieOptions } from '../cookie-options'
 import type { AuthTokens } from '@/types'
 
-// refresh_token одноразовый: бэкенд отзывает переданный и выдаёт новую пару, а
-// повторную попытку с уже отозванным трактует как компрометацию и обрывает ВСЕ
-// сессии пользователя (см. README-backend.md, «Обновление сессии»).
+// Бэкенд ротирует refresh_token. Повторное использование вне серверного окна
+// допуска может завершить все сессии пользователя.
 //
-// Single-flight на клиенте (lib/api/client.ts) живёт в памяти вкладки и от
-// параллельных вкладок не спасает: у каждой свой промис, но cookie одна на всех,
-// поэтому обе отправят один и тот же токен — одна обновится, вторую выкинет
-// вместе со всеми остальными сессиями. Схлопываем такие запросы здесь: все
-// вкладки ходят через один и тот же Next-сервер, так что общего in-flight по
-// значению токена достаточно.
+// Запасная дедупликация для запросов, попавших в один процесс Next.js.
+// Вкладки с Web Locks сериализуют ротацию до отправки HTTP-запроса.
 const inFlight = new Map<string, Promise<AuthTokens>>()
 
 // Результат держим ещё немного после ответа: вкладка могла отправить запрос со
@@ -28,14 +23,13 @@ function refreshOnce(refreshToken: string): Promise<AuthTokens> {
   if (existing) return existing
 
   const pending = axios
-    .post<AuthTokens>(`${API_URL}/auth/refresh`, { refresh_token: refreshToken })
+    .post<AuthTokens>(`${API_URL}/auth/refresh`, { refresh_token: refreshToken }, { timeout: 10_000 })
     .then(r => r.data)
 
   inFlight.set(refreshToken, pending)
   pending.then(
     () => setTimeout(() => inFlight.delete(refreshToken), HOLD_RESULT_MS),
-    // Ошибку не держим: сессия всё равно невосстановима, а следующий заход
-    // должен получить честный ответ бэкенда, а не закэшированный отказ
+    // После временной ошибки следующая попытка должна снова обратиться к API.
     () => inFlight.delete(refreshToken),
   )
   return pending
@@ -58,9 +52,17 @@ export async function POST(request: Request) {
     const res = NextResponse.json({ access_token: tokens.access_token })
     res.cookies.set('refresh_token', tokens.refresh_token, refreshCookieOptions(tokens.refresh_token, request))
     return res
-  } catch {
-    const res = NextResponse.json({ detail: 'Refresh failed' }, { status: 401 })
-    res.cookies.delete('refresh_token')
-    return res
+  } catch (error) {
+    const status = axios.isAxiosError(error) ? error.response?.status : undefined
+    if (status === 401) {
+      const res = NextResponse.json({ detail: 'Refresh failed' }, { status: 401 })
+      res.cookies.delete('refresh_token')
+      return res
+    }
+
+    return NextResponse.json(
+      { detail: 'Не удалось обновить сессию. Попробуйте позже.' },
+      { status: status === 429 ? 429 : 503 },
+    )
   }
 }

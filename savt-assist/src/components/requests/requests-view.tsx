@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
@@ -74,6 +74,16 @@ const TABS: { id: Tab; label: string }[] = [
   // Список и карточка — и у оператора (только просмотр); очереди Bitrix и удаление — только у админа.
   { id: 'reclamations', label: 'Рекламации' },
 ]
+
+function readRequestLink(): { tab?: Tab; id?: number } {
+  if (typeof window === 'undefined') return {}
+  const params = new URLSearchParams(window.location.search)
+  for (const [tab, param] of Object.entries(TAB_DEEPLINK_PARAM) as [Tab, string][]) {
+    const id = params.get(param)
+    if (id && /^\d+$/.test(id)) return { tab, id: Number(id) }
+  }
+  return { tab: TABS.find(({ id }) => id === params.get('tab'))?.id }
+}
 
 const SVC_FILTERS = [
   { value: 'all', label: 'Все' },
@@ -192,7 +202,10 @@ export function RequestsView() {
   // 403), см. README-backend.md, «Рут reclamations».
   const isAdmin = currentUser?.role !== 'operator'
   // Переживает перезагрузку — иначе после F5 вкладку всегда сбрасывало на «Сервисные».
-  const [tab, setTab] = usePersistentState<Tab>('requests-tab', 'service')
+  const [requestLink] = useState(readRequestLink)
+  const [savedTab, setSavedTab] = usePersistentState<Tab>('requests-tab', 'service')
+  const [tabOverride, setTabOverride] = useState(requestLink.tab)
+  const tab = tabOverride ?? savedTab
   const [statusFilter, setStatusFilter] = useState('all')
   const [requestTypeFilter, setRequestTypeFilter] = useState('all')
   // Только для вкладки «Сервисные» — гарантийная заявка или платная.
@@ -221,54 +234,23 @@ export function RequestsView() {
   // поэтому достаточно id, а не всего ReclamationListItem — это же позволяет
   // диплинку (?reclamation_id=, см. ниже) открыть карточку сразу, не дожидаясь
   // загрузки списка.
-  const [selectedReclamationId, setSelectedReclamationId] = useState<number | null>(null)
+  const [selectedReclamationId, setSelectedReclamationId] = useState<number | null>(
+    requestLink.tab === 'reclamations' ? requestLink.id ?? null : null,
+  )
   // Элемент, который нужно открыть, как только его строка подгрузится в
   // список (см. TAB_DEEPLINK_PARAM ниже) — только у 6 типов заявок без
   // отдельного GET по id (в отличие от рекламаций); ждём его в уже
   // загруженной первой странице своего списка.
-  const [pendingOpenId, setPendingOpenId] = useState<number | null>(null)
+  const [pendingOpenId, setPendingOpenId] = useState<number | null>(
+    requestLink.tab !== 'reclamations' ? requestLink.id ?? null : null,
+  )
 
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  // Карточки на дашборде ведут сюда с ?tab=... (см. admin-dashboard.tsx) —
-  // без этого клик по «Запросов на документы»/«Заявок на проекты»/«Добавлений
-  // ШУ» всегда открывал вкладку по умолчанию (service), а не ту, что нужна.
-  // Через window.location, а не useSearchParams — иначе initial state на
-  // сервере (window ещё нет) и на клиенте (URL уже есть) разошлись бы, и
-  // React ругнулся бы на hydration mismatch; так же оба рендера сначала
-  // совпадают на дефолтной вкладке, а нужная подставляется сразу после
-  // монтирования.
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    const t = params.get('tab')
-    if (
-      t === 'service' || t === 'additions' || t === 'docs' || t === 'phone' || t === 'registration' || t === 'password' ||
-      t === 'reclamations'
-    ) {
-      setTab(t)
-    }
-
-    // Диплинк на конкретную карточку — свой явный параметр под каждую
-    // вкладку (?service_request_id=/?reclamation_id=/... — см.
-    // TAB_DEEPLINK_PARAM), не общий id. Договорено с бэкендом для ссылок из
-    // Bitrix и переиспользовано для собственных ссылок с дашборда
-    // (admin-dashboard.tsx). Если такой параметр есть — переключаем и
-    // вкладку на нужную, даже если ?tab= не пришёл вовсе или пришёл другой.
-    for (const [tabId, param] of Object.entries(TAB_DEEPLINK_PARAM) as [Tab, string][]) {
-      const raw = params.get(param)
-      if (!raw || !/^\d+$/.test(raw)) continue
-      setTab(tabId)
-      // Рекламация сама грузится по id (ReclamationDialog) — открываем сразу,
-      // не дожидаясь загрузки списка, как остальным 6 типам ниже.
-      if (tabId === 'reclamations') setSelectedReclamationId(Number(raw))
-      else setPendingOpenId(Number(raw))
-      break
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setTab])
-
   const handleTabChange = (t: Tab) => {
-    setTab(t)
+    setTabOverride(t)
+    setSavedTab(t)
+    setPendingOpenId(null)
     setStatusFilter('all')
     setRequestTypeFilter('all')
     setWarrantyFilter('all')
@@ -411,17 +393,9 @@ export function RequestsView() {
   const regItems = regQ.data?.pages.flatMap(p => p.items) ?? []
   const pwItems = pwQ.data?.pages.flatMap(p => p.items) ?? []
 
-  // Открыть элемент, на который пришли по диплинку (?service_request_id=/...,
-  // см. TAB_DEEPLINK_PARAM и эффект выше) — без отдельного GET по id у этих
-  // 6 типов заявок (в отличие от рекламаций) ищем его в уже подгруженном
-  // списке своей вкладки. Recent
-  // activity на дашборде — это последние 10 событий вообще по всем типам,
-  // так что внутри списка СВОЕГО типа элемент почти наверняка попадёт уже на
-  // первую страницу (сортировка по умолчанию — по created_at, самые новые
-  // сверху). Если вдруг не нашёлся (например, из-за активного фильтра) —
-  // просто молча остаётся не открытым, admin всё равно на нужной вкладке.
-  useEffect(() => {
-    if (pendingOpenId == null) return
+  // Для типов без отдельного GET по id открываем карточку, как только её
+  // строка появится в списке, загруженном для вкладки из ссылки.
+  if (pendingOpenId !== null) {
     const found =
       tab === 'service' ? svcItems.find(i => i.id === pendingOpenId) :
       tab === 'additions' ? addItems.find(i => i.id === pendingOpenId) :
@@ -430,21 +404,16 @@ export function RequestsView() {
       tab === 'registration' ? regItems.find(i => i.id === pendingOpenId) :
       tab === 'password' ? pwItems.find(i => i.id === pendingOpenId) :
       undefined
-    if (!found) return
-    if (tab === 'service') setSelectedService(found as ServiceRequest)
-    else if (tab === 'additions') setSelectedAddition(found as AdditionRequest)
-    else if (tab === 'docs') setSelectedDocRequest(found as DocumentRequest)
-    else if (tab === 'phone') setSelectedPhoneRequest(found as PhoneChangeRequest)
-    else if (tab === 'registration') setSelectedRegistrationRequest(found as RegistrationRequest)
-    else if (tab === 'password') setSelectedPasswordResetRequest(found as PasswordResetRequest)
-    setPendingOpenId(null)
-    // Зависим от стабильных ссылок *Q.data (react-query меняет их только при
-    // реальном изменении данных), а не от svcItems/addItems/... — те заново
-    // аллоцируются flatMap'ом на каждый рендер, так что как зависимость
-    // гоняли бы этот эффект вообще на каждый рендер, а не только при загрузке
-    // новых данных.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingOpenId, tab, svcQ.data, addQ.data, docQ.data, phoneQ.data, regQ.data, pwQ.data])
+    if (found) {
+      if (tab === 'service') setSelectedService(found as ServiceRequest)
+      else if (tab === 'additions') setSelectedAddition(found as AdditionRequest)
+      else if (tab === 'docs') setSelectedDocRequest(found as DocumentRequest)
+      else if (tab === 'phone') setSelectedPhoneRequest(found as PhoneChangeRequest)
+      else if (tab === 'registration') setSelectedRegistrationRequest(found as RegistrationRequest)
+      else if (tab === 'password') setSelectedPasswordResetRequest(found as PasswordResetRequest)
+      setPendingOpenId(null)
+    }
+  }
 
   const visibleTabs = TABS
   const filters = tab === 'service' ? SVC_FILTERS : tab === 'phone' ? PHONE_FILTERS : REQ_FILTERS
@@ -1154,22 +1123,39 @@ function PasswordResetRequestDialog({ request, onClose }: { request: PasswordRes
   const [action, setAction] = useState<'approve' | 'reject' | null>(null)
   const [approveNote, setApproveNote] = useState('')
   const [rejectNote, setRejectNote] = useState('')
+  const [temporaryPassword, setTemporaryPassword] = useState<string | null>(null)
+  const [approving, setApproving] = useState(false)
+  const approvalInFlight = useRef(false)
   const [subUserId, setSubUserId] = useState<number | null>(null)
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['password-reset-requests'] })
     qc.invalidateQueries({ queryKey: ['dashboard'] })
   }
 
-  const approveMut = useMutation({
-    mutationFn: () => requestsApi.approvePasswordResetRequest(request.id, approveNote || null),
-    onSuccess: () => { invalidate(); toast.success('Пароль сброшен, сессии пользователя завершены'); onClose() },
-    onError: (e) => {
+  const approve = async () => {
+    if (approvalInFlight.current) return
+    approvalInFlight.current = true
+    setApproving(true)
+    try {
+      const result = await requestsApi.approvePasswordResetRequest(request.id, approveNote.trim() || null)
+      invalidate()
+      if (result?.temporary_password) {
+        setTemporaryPassword(result.temporary_password)
+      } else {
+        toast.error('Заявка одобрена, но сервер не вернул временный пароль')
+        onClose()
+      }
+    } catch (e) {
       if (isAxiosError(e) && e.response?.status === 409) {
         invalidate()
         toast.error('Заявка уже обработана')
+        onClose()
       } else toast.error('Ошибка при одобрении')
-    },
-  })
+    } finally {
+      approvalInFlight.current = false
+      setApproving(false)
+    }
+  }
   const rejectMut = useMutation({
     mutationFn: () => requestsApi.rejectPasswordResetRequest(request.id, rejectNote),
     onSuccess: () => { invalidate(); toast.success('Заявка отклонена'); onClose() },
@@ -1181,10 +1167,10 @@ function PasswordResetRequestDialog({ request, onClose }: { request: PasswordRes
     },
   })
 
-  const isPending = request.status === 'pending'
+  const isPending = request.status === 'pending' && temporaryPassword === null
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={() => { if (!approvalInFlight.current) onClose() }}>
       <div className="flex flex-col max-h-[85vh] min-w-0">
       <DialogHeader
         icon={<PasswordResetModalIcon />}
@@ -1192,7 +1178,7 @@ function PasswordResetRequestDialog({ request, onClose }: { request: PasswordRes
         subtitle={request.user_full_name ?? '—'}
         badge={
           <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-white/20 text-white">
-            {reqStatusLabel(request.status)}
+            {reqStatusLabel(temporaryPassword ? 'approved' : request.status)}
           </span>
         }
       />
@@ -1220,14 +1206,26 @@ function PasswordResetRequestDialog({ request, onClose }: { request: PasswordRes
         </div>
       </div>
 
+      {temporaryPassword && (
+        <section aria-label="Временный пароль" className="space-y-3 border-t border-slate-100 px-4 py-4 sm:px-6 dark:border-slate-700">
+          <p className="text-sm font-semibold">Временный пароль</p>
+          <code className="block select-all break-all rounded-lg bg-slate-100 p-3 text-sm dark:bg-slate-700">{temporaryPassword}</code>
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            Передайте пароль владельцу по проверенному каналу. После закрытия окна пароль получить повторно нельзя.
+          </p>
+          <div className="flex justify-end">
+            <Button onClick={onClose}>Готово</Button>
+          </div>
+        </section>
+      )}
+
       {isPending && (
         <div className="px-4 sm:px-6 py-4 border-t border-slate-100 dark:border-slate-700">
           {action === null ? (
             <>
               <p className="text-xs text-amber-600 dark:text-amber-400 mb-3 flex items-start gap-1">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-                Одобрение сразу применит новый пароль и завершит все текущие сессии
-                пользователя — он получит push-уведомление о решении в приложении.
+                Одобрение завершит все сессии пользователя. Временный пароль появится в этом окне один раз.
               </p>
               <div className="flex gap-2 justify-end">
                 <Button onClick={() => setAction('reject')} className="bg-red-500 hover:bg-red-600 cursor-pointer">Отклонить</Button>
@@ -1241,9 +1239,9 @@ function PasswordResetRequestDialog({ request, onClose }: { request: PasswordRes
                 <ModalTextarea value={approveNote} onChange={setApproveNote} placeholder="Необязательно" />
               </div>
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setAction(null)} className="cursor-pointer">Назад</Button>
-                <Button onClick={() => approveMut.mutate()} disabled={approveMut.isPending} className="bg-green-600 hover:bg-green-700 cursor-pointer">
-                  {approveMut.isPending ? 'Обработка...' : 'Подтвердить'}
+                <Button variant="ghost" onClick={() => setAction(null)} disabled={approving} className="cursor-pointer">Назад</Button>
+                <Button onClick={approve} disabled={approving} className="bg-green-600 hover:bg-green-700 cursor-pointer">
+                  {approving ? 'Обработка...' : 'Подтвердить'}
                 </Button>
               </div>
             </div>

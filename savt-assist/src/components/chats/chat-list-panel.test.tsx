@@ -17,13 +17,14 @@ function chat(over: Partial<Chat> & { id: number }): Chat {
   }
 }
 
-function render(chats: Chat[], over: { compact?: boolean; archived?: boolean; loading?: boolean } = {}): string {
+function render(chats: Chat[], over: { compact?: boolean; archived?: boolean; loading?: boolean; onRetry?: () => void } = {}): string {
   const noop = () => {}
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>
       <ChatListPanel
         chats={chats} selectedId={null} onSelect={noop} onSelectChatId={noop}
         loading={over.loading ?? false} compact={over.compact} archived={over.archived}
+        onRetry={over.onRetry}
         searchValue="" onSearchChange={noop}
       />
     </QueryClientProvider>,
@@ -34,6 +35,13 @@ describe('ChatListPanel', () => {
   it('пустой список: «Нет чатов», в архиве — «В архиве пусто»', () => {
     expect(render([])).toContain('Нет чатов')
     expect(render([], { archived: true })).toContain('В архиве пусто')
+  })
+
+  it.each([false, true])('ошибка загрузки предлагает повтор, компактный режим %s', (compact) => {
+    const html = render([], { compact, onRetry: vi.fn() })
+    expect(html).toContain('Не удалось загрузить чаты')
+    expect(html).toContain('Повторить')
+    expect(html).not.toContain('Нет чатов')
   })
 
   it('показывает названия, текст последнего сообщения и счётчик непрочитанных', () => {

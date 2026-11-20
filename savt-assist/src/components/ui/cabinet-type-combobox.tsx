@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, Plus, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -16,17 +16,13 @@ interface Props {
 
 export function CabinetTypeCombobox({ value, onChange, placeholder = 'Вентиляция', error }: Props) {
   const [open, setOpen] = useState(false)
-  const [search, setSearch] = useState(value)
+  const search = value
   const ref = useRef<HTMLDivElement>(null)
 
   const { data: tags = [] } = useQuery({
     queryKey: ['tags', 'cabinet_type'],
     queryFn: () => kbApi.listTags('cabinet_type'),
   })
-
-  useEffect(() => {
-    setSearch(value)
-  }, [value])
 
   useClickOutside(ref, () => setOpen(false))
 
@@ -43,12 +39,10 @@ export function CabinetTypeCombobox({ value, onChange, placeholder = 'Венти
 
   const handleSelect = (name: string) => {
     onChange(name)
-    setSearch(name)
     setOpen(false)
   }
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearch(e.target.value)
     onChange(e.target.value)
     setOpen(true)
   }

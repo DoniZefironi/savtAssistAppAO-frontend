@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -50,14 +50,16 @@ export function FormField({
 export function PasswordField({ label, hint, value, onChange, error, autoComplete = 'new-password' }: {
   label: string; hint?: string; value: string; onChange: (v: string) => void; error?: string; autoComplete?: string
 }) {
+  const id = useId()
   const [show, setShow] = useState(false)
   return (
     <div>
-      <label className={cn('text-xs font-medium block mb-1.5', error ? 'text-red-500' : 'text-slate-500')}>
+      <label htmlFor={id} className={cn('text-xs font-medium block mb-1.5', error ? 'text-red-500' : 'text-slate-500')}>
         {label}{hint && <span className="text-slate-400 font-normal ml-1">({hint})</span>}
       </label>
       <div className="relative">
         <input
+          id={id}
           value={value}
           onChange={e => onChange(e.target.value)}
           type={show ? 'text' : 'password'}
@@ -68,7 +70,7 @@ export function PasswordField({ label, hint, value, onChange, error, autoComplet
             error ? 'border-red-400 focus:border-red-500 dark:border-red-500' : 'border-slate-200 dark:border-slate-600 focus:border-[#4A8FE7]'
           )}
         />
-        <button type="button" onClick={() => setShow(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
+        <button type="button" aria-label={show ? 'Скрыть пароль' : 'Показать пароль'} onClick={() => setShow(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer">
           {show ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
         </button>
       </div>

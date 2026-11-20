@@ -712,14 +712,14 @@ function ArticleModal({ article, categories, defaultCategoryId, onClose, isReadO
   const [selectedTags, setSelectedTags] = useState<Tag[]>(article?.tags ?? [])
   const [tab, setTab] = useState<'content' | 'attachments'>('content')
 
-  useEffect(() => {
-    if (detail) {
-      setTitle(detail.title)
-      setDescription(detail.description ?? '')
-      setCategoryId(detail.category_id)
-      setSelectedTags(detail.tags)
-    }
-  }, [detail])
+  const [previousDetail, setPreviousDetail] = useState<typeof detail>()
+  if (detail && detail !== previousDetail) {
+    setPreviousDetail(detail)
+    setTitle(detail.title)
+    setDescription(detail.description ?? '')
+    setCategoryId(detail.category_id)
+    setSelectedTags(detail.tags)
+  }
 
   const invalidate = () => {
     qc.invalidateQueries({ queryKey: ['kb-articles'] })

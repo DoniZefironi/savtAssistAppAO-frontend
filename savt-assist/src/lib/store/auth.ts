@@ -17,11 +17,11 @@ export const useAuthStore = create<AuthState>()((set) => ({
   user: null,
   setUser: (user) => set({ user }),
   logout: async () => {
+    setAccessToken(null)
+    set({ user: null })
     try {
       await authApi.logout()
     } catch {}
-    setAccessToken(null)
-    set({ user: null })
     try { localStorage.removeItem('savt-auth') } catch { /* storage недоступен */ }
   },
 }))

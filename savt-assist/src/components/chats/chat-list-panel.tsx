@@ -31,6 +31,7 @@ interface Props {
   onSelect: (chat: Chat) => void
   onSelectChatId: (id: number) => void
   loading: boolean
+  onRetry?: () => void
   compact?: boolean
   searchValue: string
   onSearchChange: (v: string) => void
@@ -39,7 +40,7 @@ interface Props {
   onToggleArchived?: () => void
 }
 
-export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loading, compact, searchValue, onSearchChange, onCollapse, archived, onToggleArchived }: Props) {
+export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loading, onRetry, compact, searchValue, onSearchChange, onCollapse, archived, onToggleArchived }: Props) {
   const setPending = useChatNavStore((s) => s.setPending)
   // Срочные (опасная ситуация) — красным и выше остальных ждущих оператора
   const urgentIds = useUrgentChatIds()
@@ -63,10 +64,19 @@ export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loa
     })
   }, [msgData?.items])
 
+  const loadError = onRetry && (
+    <div className="flex flex-col items-center gap-2 px-2 py-4 text-center text-xs text-slate-600 dark:text-slate-300">
+      <p role="alert">Не удалось загрузить чаты.</p>
+      <button type="button" onClick={onRetry} className="cursor-pointer font-medium text-blue-700 underline dark:text-blue-300">
+        Повторить
+      </button>
+    </div>
+  )
+
   if (compact) {
     return (
       <div className="flex flex-col h-full bg-white dark:bg-slate-900 overflow-y-auto overflow-x-hidden">
-        {loading
+        {loadError ?? (loading
           ? Array.from({ length: 5 }).map((_, i) => (
               <div key={i} className="flex justify-center py-2">
                 <div className="w-10 h-10 rounded-full bg-slate-200 dark:bg-slate-700 animate-pulse" />
@@ -80,8 +90,7 @@ export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loa
                 urgent={isUrgent(chat)}
                 onSelect={() => onSelect(chat)}
               />
-            ))
-        }
+            )))}
       </div>
     )
   }
@@ -130,7 +139,8 @@ export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loa
       </div>
 
       <div className="flex-1 overflow-y-auto scroll-smooth">
-        {loading && (
+        {loadError}
+        {!onRetry && loading && (
           <div className="space-y-px pt-1">
             {[1, 2, 3, 4, 5].map((i) => (
               <div key={i} className="flex items-center gap-3 px-3 py-3">
@@ -144,7 +154,7 @@ export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loa
           </div>
         )}
 
-        {!loading && trimmed.length >= 2 ? (
+        {!onRetry && !loading && trimmed.length >= 2 ? (
           <>
             {/* Chats section */}
             {sorted.length > 0 && (
@@ -201,7 +211,7 @@ export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loa
               </div>
             )}
           </>
-        ) : !loading && (
+        ) : !onRetry && !loading && (
           <>
             {sorted.length === 0 && (
               <div className="flex flex-col items-center justify-center h-32 text-slate-400 text-sm gap-2">

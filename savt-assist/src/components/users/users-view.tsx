@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useRef } from 'react'
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
@@ -110,7 +110,9 @@ export function UsersView() {
 
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  const [previousRoleTab, setPreviousRoleTab] = useState(roleTab)
+  if (roleTab !== previousRoleTab) {
+    setPreviousRoleTab(roleTab)
     setStatusFilter('all')
     setUserTypeFilter('all')
     setVerifiedFilter(null)
@@ -118,7 +120,7 @@ export function UsersView() {
     setSearchInput('')
     setSortBy('created_at')
     setSortOrder('desc')
-  }, [roleTab])
+  }
 
   const isActive = statusFilter === 'all' ? undefined : statusFilter === 'active'
 

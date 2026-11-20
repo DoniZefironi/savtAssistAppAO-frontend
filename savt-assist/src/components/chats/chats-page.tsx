@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { MessageCircle } from 'lucide-react'
@@ -15,6 +15,7 @@ import { attachmentPreviewLabel } from './attachment-view'
 import type { Chat, ChatMessage } from '@/types'
 
 const CHAT_LIST_EVENT_TYPES = ['chat.created', 'chat.updated']
+const EMPTY_CHATS: Chat[] = []
 
 const DEFAULT_WIDTH = 288
 const MIN_WIDTH = 56       
@@ -28,9 +29,6 @@ export function ChatsPage() {
 
   const pendingChatId = useChatNavStore((s) => s.pendingChatId)
   const setPendingChatId = useChatNavStore((s) => s.setPendingChatId)
-  // id чата, для которого уже переключали список (активные ↔ архив), чтобы
-  // не уйти в бесконечное переключение, когда чата нет ни там, ни там
-  const pendingProbedRef = useRef<number | null>(null)
   const [chatSearchInput, setChatSearchInput] = useState('')
   const [chatSearch, setChatSearch] = useState('')
 
@@ -58,25 +56,22 @@ export function ChatsPage() {
   }, [panelWidth])
 
   useEffect(() => {
+    const widthFor = (x: number) => Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, dragStartWidth.current + x - dragStartX.current))
     const onMove = (e: MouseEvent) => {
       if (!isDragging.current) return
-      const delta = e.clientX - dragStartX.current
-      const next = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, dragStartWidth.current + delta))
-      setPanelWidth(next)
+      setPanelWidth(widthFor(e.clientX))
     }
-    const onUp = () => {
+    const onUp = (e: MouseEvent) => {
       if (!isDragging.current) return
       isDragging.current = false
       document.body.style.cursor = ''
       document.body.style.userSelect = ''
-      setPanelWidth(w => {
-        if (w < COMPACT_SNAP) {
-          setIsSnapping(true)
-          setTimeout(() => setIsSnapping(false), 200)
-          return MIN_WIDTH
-        }
-        return w
-      })
+      const width = widthFor(e.clientX)
+      if (width < COMPACT_SNAP) {
+        setIsSnapping(true)
+        setTimeout(() => setIsSnapping(false), 200)
+      }
+      setPanelWidth(width < COMPACT_SNAP ? MIN_WIDTH : width)
     }
     document.addEventListener('mousemove', onMove)
     document.addEventListener('mouseup', onUp)
@@ -84,7 +79,7 @@ export function ChatsPage() {
       document.removeEventListener('mousemove', onMove)
       document.removeEventListener('mouseup', onUp)
     }
-  }, [])
+  }, [setPanelWidth])
 
   const isCompact = panelWidth <= COMPACT_SNAP
 
@@ -95,7 +90,7 @@ export function ChatsPage() {
 
   const [archived, setArchived] = useState(false)
 
-  const { data: rawChats = [], isLoading } = useQuery({
+  const { data: rawChats = EMPTY_CHATS, isLoading, isError, refetch } = useQuery({
     queryKey: ['operator-chats', chatSearch, archived],
     queryFn: () => chatsApi.getChats({ search: chatSearch || undefined, archived }),
   })
@@ -103,12 +98,11 @@ export function ChatsPage() {
   // Realtime вместо поллинга — см. README-backend.md, "Realtime (SSE) для
   // операторской панели". Доставка at-most-once, поэтому по факту реконнекта
   // (после разрыва соединения) дополнительно перезапрашиваем список целиком.
-  useRealtimeEvents(
-    '/operator/events/chats',
-    CHAT_LIST_EVENT_TYPES,
-    () => qc.invalidateQueries({ queryKey: ['operator-chats'] }),
-    () => qc.invalidateQueries({ queryKey: ['operator-chats'] })
-  )
+  const refreshChats = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ['operator-chats'] })
+    void qc.invalidateQueries({ queryKey: ['operator-chat'] })
+  }, [qc])
+  useRealtimeEvents('/operator/events/chats', CHAT_LIST_EVENT_TYPES, refreshChats, refreshChats)
 
   const { data: cabinetsData } = useQuery({
     queryKey: ['cabinets-for-chat'],
@@ -144,51 +138,59 @@ export function ChatsPage() {
       }))
   }, [rawChats, cabinetNameMap, qc])
 
-  const enrichedSelected = selectedChat ? (chats.find((c) => c.id === selectedChat.id) ?? selectedChat) : null
+  const listedSelected = selectedChat ? chats.find((chat) => chat.id === selectedChat.id) : undefined
+  const { data: selectedDetails } = useQuery({
+    queryKey: ['operator-chat', selectedChat?.id],
+    queryFn: () => chatsApi.getChat(selectedChat!.id),
+    enabled: selectedChat !== null && !listedSelected,
+  })
+  const enrichedSelected = listedSelected ?? selectedDetails ?? selectedChat
 
   // Переход «открыть чат заявки» кладёт id в стор. Быстрый путь — чат уже есть
   // в загруженном списке. Если нет (список отфильтрован поиском, чат в архиве,
   // а показаны активные, или просто ещё не подгружен) — запрашиваем чат
   // напрямую по id через GET /operator/chats/{chat_id}, а не гадаем,
   // переключая архив/список туда-сюда в расчёте на удачу.
+  const findPendingChat = useEffectEvent(async (id: number) => {
+    const listedChat = chats.find((chat) => chat.id === id)
+    if (listedChat) return { chat: listedChat, fromList: true }
+    const chat = await qc.fetchQuery({ queryKey: ['operator-chat', id], queryFn: () => chatsApi.getChat(id), staleTime: 0 })
+    return { chat, fromList: false }
+  })
+
   useEffect(() => {
-    if (!pendingChatId) { pendingProbedRef.current = null; return }
-    if (isLoading) return
-
-    const chat = chats.find((c) => c.id === pendingChatId)
-    if (chat) {
-      setSelectedChat(chat)
-      setShowConversation(true)
-      setPendingChatId(null)
-      pendingProbedRef.current = null
-      return
-    }
-
-    if (pendingProbedRef.current === pendingChatId) return
-    pendingProbedRef.current = pendingChatId
-
-    chatsApi.getChat(pendingChatId)
-      .then((fetchedChat) => {
+    if (!pendingChatId || isLoading) return
+    let cancelled = false
+    findPendingChat(pendingChatId)
+      .then(({ chat, fromList }) => {
+        if (cancelled || useChatNavStore.getState().pendingChatId !== pendingChatId) return
         // Поиск и неверная папка (архив/активные) могли бы скрыть чат в
         // списке — синхронизируем оба фильтра под найденный чат.
-        if (chatSearch || chatSearchInput) { setChatSearchInput(''); setChatSearch('') }
-        setArchived(!!fetchedChat.archived_at)
-        setSelectedChat(fetchedChat)
+        if (!fromList) {
+          setChatSearchInput('')
+          setChatSearch('')
+          setArchived(!!chat.archived_at)
+        }
+        setSelectedChat(chat)
         setShowConversation(true)
         setPendingChatId(null)
-        pendingProbedRef.current = null
       })
       .catch(() => {
+        if (cancelled || useChatNavStore.getState().pendingChatId !== pendingChatId) return
         setPendingChatId(null)
-        pendingProbedRef.current = null
         toast.error('Чат заявки не найден')
       })
-  }, [pendingChatId, chats, isLoading, chatSearch, chatSearchInput, setPendingChatId])
+    return () => { cancelled = true }
+  }, [pendingChatId, isLoading, setPendingChatId])
 
   const handleSelect = useCallback((chat: Chat) => {
     setSelectedChat(chat)
     setShowConversation(true)
   }, [])
+
+  const handleMessagesLoaded = useCallback(() => {
+    void qc.invalidateQueries({ queryKey: ['operator-chats'], refetchType: 'none' })
+  }, [qc])
 
   return (
     <div className="flex flex-1 overflow-hidden h-full">
@@ -209,6 +211,7 @@ export function ChatsPage() {
             else setPendingChatId(id)
           }}
           loading={isLoading}
+          onRetry={isError && rawChats.length === 0 ? () => { void refetch() } : undefined}
           compact={isCompact && isDesktop}
           searchValue={chatSearchInput}
           onSearchChange={setChatSearchInput}
@@ -239,9 +242,7 @@ export function ChatsPage() {
             key={enrichedSelected.id}
             chat={enrichedSelected}
             onBack={() => setShowConversation(false)}
-            onMessagesLoaded={() => {
-              qc.invalidateQueries({ queryKey: ['operator-chats'], refetchType: 'none' })
-            }}
+            onMessagesLoaded={handleMessagesLoaded}
             onChatDeleted={() => { setSelectedChat(null); setShowConversation(false) }}
           />
         ) : (
@@ -253,10 +254,12 @@ export function ChatsPage() {
 }
 
 function getUserNameFromCache(qc: ReturnType<typeof useQueryClient>, chatId: number): string | null {
-  const msgs = qc.getQueryData<ChatMessage[]>(['messages', chatId])
-  if (!msgs) return null
-  const userMsg = msgs.find((m) => m.sender_name && m.sender_name !== 'Bot' && m.sender_name !== 'bot')
-  return userMsg?.sender_name ?? null
+  const cached = qc.getQueryData<InfiniteData<ChatMessage[]>>(['messages', chatId])
+  for (const page of cached?.pages ?? []) {
+    const userMsg = page.find((message) => message.sender_name && message.sender_name.toLowerCase() !== 'bot')
+    if (userMsg) return userMsg.sender_name ?? null
+  }
+  return null
 }
 
 function EmptyState() {

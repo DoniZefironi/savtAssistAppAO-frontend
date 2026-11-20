@@ -131,4 +131,4 @@ npm run build
 npm run lint
 ```
 
-`npm run lint` выводит предупреждения и ошибки правила `react-hooks/set-state-in-effect` в нескольких файлах.
+Автоматические тесты фронтенда запускаются командой `npm test`.

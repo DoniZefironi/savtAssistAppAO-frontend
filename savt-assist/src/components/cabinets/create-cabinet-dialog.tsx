@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
@@ -84,10 +84,13 @@ export function CreateCabinetDialog({ open, onClose, projectId }: Props) {
   // Проект — свежевыбранный или ещё не вернул production_number — подставляем
   // префикс как только он появится/меняется, если поле ещё не начинается с
   // него (иначе затирали бы то, что админ уже дописал после префикса).
-  useEffect(() => {
-    if (productionNumber == null) return
-    setForm(prev => prev.object_number.startsWith(productionNumber) ? prev : { ...prev, object_number: productionNumber })
-  }, [productionNumber])
+  const [previousProductionNumber, setPreviousProductionNumber] = useState<string | null>(null)
+  if (productionNumber !== previousProductionNumber) {
+    setPreviousProductionNumber(productionNumber)
+    if (productionNumber && !form.object_number.startsWith(productionNumber)) {
+      setForm({ ...form, object_number: productionNumber })
+    }
+  }
 
   const clearError = (key: keyof CreateCabinetDto) =>
     setErrors(prev => ({ ...prev, [key]: undefined }))

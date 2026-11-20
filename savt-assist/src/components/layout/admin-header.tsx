@@ -25,10 +25,6 @@ const THEME_OPTIONS: { value: ThemeMode; label: string; icon: React.ComponentTyp
   { value: 'festive', label: 'Праздничная', icon: SparkleIcon },
 ]
 
-function prefersDark(): boolean {
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
-}
-
 function applyThemeClasses(mode: ThemeMode) {
   const isDark = mode === 'dark' || mode === 'festive'
   document.documentElement.classList.toggle('dark', isDark)
@@ -36,12 +32,12 @@ function applyThemeClasses(mode: ThemeMode) {
 }
 
 export function AdminHeader({ onMenuClick }: { onMenuClick?: () => void }) {
-  // 'dark' по умолчанию — совпадает с THEME_INIT_SCRIPT в app/layout.tsx,
-  // чтобы первый рендер этого компонента не расходился с уже применённым
-  // классом на <html> (иначе иконка на кнопке дёрнулась бы после гидратации).
-  // Реальный дефолт (light/dark по браузеру) выставляет THEME_INIT_SCRIPT,
-  // этот стейт лишь синхронизируется с ним ниже в эффекте.
-  const [theme, setTheme] = useState<ThemeMode>('dark')
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    if (typeof document === 'undefined') return 'light'
+    const classes = document.documentElement.classList
+    if (classes.contains('theme-festive')) return 'festive'
+    return classes.contains('dark') ? 'dark' : 'light'
+  })
   const [profileOpen, setProfileOpen] = useState(false)
   const [changePasswordOpen, setChangePasswordOpen] = useState(false)
   const [themeMenuOpen, setThemeMenuOpen] = useState(false)
@@ -50,13 +46,6 @@ export function AdminHeader({ onMenuClick }: { onMenuClick?: () => void }) {
   const { user, logout } = useAuthStore()
   const isOperator = user?.role === 'operator'
   const router = useRouter()
-
-  useEffect(() => {
-    const saved = localStorage.getItem('theme') as ThemeMode | null
-    const mode: ThemeMode = saved === 'light' || saved === 'dark' || saved === 'festive' ? saved : (prefersDark() ? 'dark' : 'light')
-    setTheme(mode)
-    applyThemeClasses(mode)
-  }, [])
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {

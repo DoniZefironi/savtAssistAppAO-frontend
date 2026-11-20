@@ -1,19 +1,45 @@
 'use client'
 
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 
 export function useVoiceRecorder(onFinish: (blob: Blob, duration: number) => void) {
   const [recording, setRecording] = useState(false)
   const [seconds, setSeconds] = useState(0)
-  const mediaRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const startTimeRef = useRef<number>(0)
+  const pending = useRef<symbol | null>(null)
+  const active = useRef<{
+    recorder: MediaRecorder
+    stream: MediaStream
+    timer: ReturnType<typeof setInterval>
+  } | null>(null)
+
+  const release = useCallback(() => {
+    pending.current = null
+    const session = active.current
+    active.current = null
+    if (!session) return
+    const { recorder, stream, timer } = session
+    clearInterval(timer)
+    recorder.onstop = null
+    recorder.ondataavailable = null
+    recorder.onerror = null
+    if (recorder.state !== 'inactive') recorder.stop()
+    stream.getTracks().forEach((track) => track.stop())
+  }, [])
+
+  useEffect(() => release, [release])
 
   const start = useCallback(async () => {
+    if (active.current || pending.current) return
+    const request = Symbol()
+    pending.current = request
+    let stream: MediaStream | undefined
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      if (pending.current !== request) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
       const supportedMime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
         ? 'audio/webm;codecs=opus'
         : MediaRecorder.isTypeSupported('audio/webm')
@@ -21,44 +47,44 @@ export function useVoiceRecorder(onFinish: (blob: Blob, duration: number) => voi
         : MediaRecorder.isTypeSupported('audio/ogg;codecs=opus')
         ? 'audio/ogg;codecs=opus'
         : ''
-      const mr = new MediaRecorder(stream, supportedMime ? { mimeType: supportedMime } : undefined)
-      const actualMime = mr.mimeType || supportedMime || 'audio/webm'
-      chunksRef.current = []
-      mr.ondataavailable = (e) => { if (e.data.size > 0) chunksRef.current.push(e.data) }
-      mr.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop())
-        const blob = new Blob(chunksRef.current, { type: actualMime })
-        const duration = Math.round((Date.now() - startTimeRef.current) / 1000)
-        onFinish(blob, duration)
+      const recorder = new MediaRecorder(stream, supportedMime ? { mimeType: supportedMime } : undefined)
+      const chunks: Blob[] = []
+      const startedAt = Date.now()
+      recorder.ondataavailable = (event) => { if (event.data.size > 0) chunks.push(event.data) }
+      recorder.onstop = () => {
+        const blob = new Blob(chunks, { type: recorder.mimeType || supportedMime || 'audio/webm' })
+        release()
         setSeconds(0)
+        setRecording(false)
+        if (blob.size) onFinish(blob, Math.round((Date.now() - startedAt) / 1000))
       }
-      mr.start(200)
-      mediaRef.current = mr
-      startTimeRef.current = Date.now()
+      recorder.onerror = () => {
+        release()
+        setSeconds(0)
+        setRecording(false)
+        toast.error('Не удалось записать голосовое сообщение')
+      }
+      recorder.start(200)
+      active.current = { recorder, stream, timer: setInterval(() => setSeconds((value) => value + 1), 1000) }
       setRecording(true)
-      timerRef.current = setInterval(() => setSeconds((s) => s + 1), 1000)
     } catch {
-      toast.error('Нет доступа к микрофону')
+      stream?.getTracks().forEach((track) => track.stop())
+      if (pending.current === request) toast.error('Нет доступа к микрофону')
+    } finally {
+      if (pending.current === request) pending.current = null
     }
-  }, [onFinish])
+  }, [onFinish, release])
 
   const stop = useCallback(() => {
-    mediaRef.current?.stop()
-    mediaRef.current = null
-    if (timerRef.current) clearInterval(timerRef.current)
-    setRecording(false)
+    const recorder = active.current?.recorder
+    if (recorder?.state === 'recording') recorder.stop()
   }, [])
 
   const cancel = useCallback(() => {
-    if (mediaRef.current) {
-      mediaRef.current.onstop = null
-      mediaRef.current.stop()
-      mediaRef.current = null
-    }
-    if (timerRef.current) clearInterval(timerRef.current)
+    release()
     setRecording(false)
     setSeconds(0)
-  }, [])
+  }, [release])
 
   return { recording, seconds, start, stop, cancel }
 }

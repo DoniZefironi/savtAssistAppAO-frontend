@@ -599,11 +599,9 @@ function PromoScheduleSection() {
   const [messageMode, setMessageMode] = useState<'all' | 'specific'>('all')
   const [selectedIds, setSelectedIds] = useState<number[]>([])
 
-  // Черновик формы подхватывает данные с сервера только когда они пришли —
-  // тот же приём, что и в других формах настроек в этом проекте (см.
-  // project-page.tsx: warranty-поля из useQuery через useEffect).
-  useEffect(() => {
-    if (!schedule) return
+  const [previousSchedule, setPreviousSchedule] = useState<typeof schedule>()
+  if (schedule && schedule !== previousSchedule) {
+    setPreviousSchedule(schedule)
     setEnabled(schedule.enabled)
     setIntervalDays(schedule.interval_days)
     setSendHourUtc(schedule.send_hour)
@@ -614,7 +612,7 @@ function PromoScheduleSection() {
       setMessageMode('all')
       setSelectedIds([])
     }
-  }, [schedule])
+  }
 
   const saveMut = useMutation({
     mutationFn: () => botApi.updatePromoSchedule({

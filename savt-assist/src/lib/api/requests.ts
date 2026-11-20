@@ -101,7 +101,10 @@ export const requestsApi = {
   },
 
   approvePasswordResetRequest: async (id: number, admin_response: string | null) => {
-    const { data } = await apiClient.post(`/admin/password-reset-requests/${id}/approve`, { admin_response })
+    const { data } = await apiClient.post<{ temporary_password: string }>(
+      `/admin/password-reset-requests/${id}/approve`,
+      admin_response ? { admin_response } : {},
+    )
     return data
   },
 

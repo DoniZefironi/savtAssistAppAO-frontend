@@ -14,6 +14,7 @@ export interface User {
   role: UserRole
   is_active: boolean
   is_phone_verified: boolean
+  must_change_password?: boolean
   created_at: string
 }
 

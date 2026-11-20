@@ -86,7 +86,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<string | null> 
 export function LocationPicker({ value, onChange }: Props) {
   const [address, setAddress] = useState('')
   const [results, setResults] = useState<NominatimResult[]>([])
-  const [searching, setSearching] = useState(false)
+  const [completedQuery, setCompletedQuery] = useState('')
   const [showDropdown, setShowDropdown] = useState(false)
   const [activeIdx, setActiveIdx] = useState(-1)
   const [reverseGeocoding, setReverseGeocoding] = useState(false)
@@ -97,19 +97,18 @@ export function LocationPicker({ value, onChange }: Props) {
   useEffect(() => { onChangeRef.current = onChange })
 
   const debouncedAddress = useDebounce(address, 500)
+  const searchQuery = normalizeQuery(debouncedAddress)
+  const isSearchable = searchQuery.length >= 3
+  const searching = isSearchable && searchQuery !== completedQuery
+  const showResults = showDropdown && isSearchable && !searching && results.length > 0
 
   useEffect(() => {
-    const q = normalizeQuery(debouncedAddress)
-    if (q.length < 3) {
-      setResults([])
-      setShowDropdown(false)
-      return
-    }
+    if (!isSearchable) return
     let cancelled = false
-    setSearching(true)
-    geocode(q).then(data => {
+    geocode(searchQuery).then(data => {
       if (cancelled) return
       setResults(data)
+      setCompletedQuery(searchQuery)
       setActiveIdx(-1)
       if (data.length > 0) {
         // auto-place marker on first result; keep dropdown open for manual override
@@ -118,11 +117,9 @@ export function LocationPicker({ value, onChange }: Props) {
       } else {
         setShowDropdown(false)
       }
-    }).finally(() => {
-      if (!cancelled) setSearching(false)
     })
     return () => { cancelled = true }
-  }, [debouncedAddress])
+  }, [isSearchable, searchQuery])
 
   useClickOutside([dropRef, inputRef], () => setShowDropdown(false))
 
@@ -149,7 +146,7 @@ export function LocationPicker({ value, onChange }: Props) {
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (!showDropdown || results.length === 0) return
+    if (!showResults) return
     if (e.key === 'ArrowDown') {
       e.preventDefault()
       setActiveIdx(i => Math.min(i + 1, results.length - 1))
@@ -187,7 +184,7 @@ export function LocationPicker({ value, onChange }: Props) {
           {value && (
             <button
               type="button"
-              onClick={() => { reverseGenRef.current++; setReverseGeocoding(false); onChange(null); setAddress('') }}
+              onClick={() => { reverseGenRef.current++; setReverseGeocoding(false); onChange(null); setAddress(''); setShowDropdown(false) }}
               className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-600 text-slate-500 text-sm hover:text-red-500 hover:border-red-300 transition-colors cursor-pointer shrink-0"
               title="Очистить"
             >
@@ -196,7 +193,7 @@ export function LocationPicker({ value, onChange }: Props) {
           )}
         </div>
 
-        {showDropdown && results.length > 0 && (
+        {showResults && (
           <div
             ref={dropRef}
             className="absolute z-50 top-full left-0 right-0 mt-1 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600 rounded-lg shadow-lg overflow-hidden max-h-44 overflow-y-auto animate-in fade-in-0 zoom-in-95 duration-100"

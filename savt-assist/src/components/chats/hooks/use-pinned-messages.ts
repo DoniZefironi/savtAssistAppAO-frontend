@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { isAxiosError } from 'axios'
 import { toast } from 'sonner'
@@ -20,7 +20,6 @@ export function usePinnedMessages(chatId: number) {
   // активный закреп в плашке — циклически перебираемый кликом
   const [activePinIdx, setActivePinIdx] = useState(0)
   const activePin = pinnedMessages.length ? pinnedMessages[activePinIdx % pinnedMessages.length] : null
-  useEffect(() => { setActivePinIdx(0) }, [chatId])
 
   const pinMutation = useMutation({
     mutationFn: (messageId: number) => chatsApi.pinMessage(chatId, messageId),

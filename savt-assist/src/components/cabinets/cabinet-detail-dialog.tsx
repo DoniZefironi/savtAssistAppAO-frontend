@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { isAxiosError } from 'axios'
@@ -73,11 +73,15 @@ function DetailContent({ cabinetId, initialMode }: {
     queryFn: () => cabinetsApi.getOne(cabinetId),
   })
 
-  useEffect(() => {
+  const [previousCabinet, setPreviousCabinet] = useState<typeof cabinet>()
+  const [previousMode, setPreviousMode] = useState(initialMode)
+  if (cabinet !== previousCabinet || initialMode !== previousMode) {
+    setPreviousCabinet(cabinet)
+    setPreviousMode(initialMode)
     if (cabinet) setFields(cabinetToFields(cabinet))
     setMqttPassword('')
     setEditing(initialMode === 'edit')
-  }, [cabinet, initialMode])
+  }
 
   const updateMutation = useMutation({
     mutationFn: (dto: UpdateCabinetDto) => cabinetsApi.update(cabinetId, dto),

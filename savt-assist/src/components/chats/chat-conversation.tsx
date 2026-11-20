@@ -1,7 +1,7 @@
 'use client'
 
 import { isAxiosError } from 'axios'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -13,7 +13,6 @@ import { MessageBubble, DateSeparator } from './message-bubble'
 import { chatDisplayName } from './chat-list-panel'
 import { ImageLightbox, attachmentPreviewLabel } from './attachment-view'
 import { chatsApi } from '@/lib/api/chats'
-import { authApi } from '@/lib/api/auth'
 import { useAuthStore } from '@/lib/store/auth'
 import { useChatNavStore } from '@/lib/store/chat-nav'
 import { useVoiceRecorder } from '@/lib/hooks/use-voice-recorder'
@@ -61,16 +60,11 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
   const qc = useQueryClient()
   const router = useRouter()
   const currentUser = useAuthStore((s) => s.user)
-  const setUser = useAuthStore((s) => s.setUser)
   const pendingMessageId = useChatNavStore((s) => s.pendingMessageId)
   const pendingChatId = useChatNavStore((s) => s.pendingChatId)
   const clearPendingMessage = useChatNavStore((s) => s.clearPendingMessage)
   const [subCabinetId, setSubCabinetId] = useState<number | null>(null)
   const [subUserId, setSubUserId] = useState<number | null>(null)
-
-  useEffect(() => {
-    if (!currentUser) authApi.me().then(setUser).catch(() => {})
-  }, [currentUser, setUser])
 
   const bottomRef = useRef<HTMLDivElement>(null)
   const topSentinelRef = useRef<HTMLDivElement>(null)
@@ -96,6 +90,11 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
   const [searchOpen, setSearchOpen] = useState(false)
   const [searchInput, setSearchInput] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
+  const toggleSearch = useCallback(() => {
+    setSearchOpen((value) => !value)
+    setSearchInput('')
+    setSearchQuery('')
+  }, [])
 
   const [selectMode, setSelectMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set())
@@ -206,7 +205,7 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     }
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
-  }, [selectMode, searchOpen, attachmentsOpen, stickerPickerOpen, confirmModal, forwardMessages])
+  }, [selectMode, searchOpen, attachmentsOpen, stickerPickerOpen, confirmModal, forwardMessages, toggleSearch])
 
   useEffect(() => {
     const t = setTimeout(() => setSearchQuery(searchInput), 300)
@@ -365,21 +364,12 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
 
   const displayMessages = searchOpen && searchQuery ? [...searchResults].reverse() : messages
 
-  useEffect(() => {
-    scrolledRef.current = false
-    scrolledToUnreadRef.current = false
-    jumpScrolledRef.current = false
-    setFirstUnreadId(undefined)
-    setAnchorId(null)
-    jumpTargetRef.current = null
-    setNewMessageCount(0)
-    setFirstNewMessageId(null)
-    setIsAwayFromBottom(false)
-  }, [chat.id])
-  useEffect(() => { if (messages.length > 0) onMessagesLoaded?.() }, [messages.length])
+  const messageCount = messages.length
+  const hasMessages = messageCount > 0
+  useEffect(() => { if (messageCount) onMessagesLoaded?.() }, [messageCount, onMessagesLoaded])
 
   useEffect(() => {
-    if (!pendingMessageId || messages.length === 0) return
+    if (!pendingMessageId || !hasMessages) return
     // Сигнал перехода адресный: пока открыт ПРЕДЫДУЩИЙ чат, он тоже видит
     // новый pendingMessageId. Без этой проверки он считал переход своим,
     // искал чужое сообщение у себя (естественно, не находил) и — главное —
@@ -388,22 +378,19 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     // сообщения. Отсюда и «первый раз находит, потом нет»: первый клик обычно
     // был по сообщению уже открытого чата.
     if (pendingChatId !== null && pendingChatId !== chat.id) return
-    clearPendingMessage()
-    handleScrollToMessage(pendingMessageId)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingMessageId, pendingChatId, chat.id, messages.length === 0])
-  useEffect(() => {
-    if (messages.length === 0) return
+    const frame = requestAnimationFrame(() => {
+      if (useChatNavStore.getState().pendingMessageId !== pendingMessageId) return
+      clearPendingMessage()
+      handleScrollToMessage(pendingMessageId)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [pendingMessageId, pendingChatId, chat.id, hasMessages, clearPendingMessage, handleScrollToMessage])
+
+  const scrollAfterMessageChange = useEffectEvent(() => {
     if (!scrolledRef.current) {
       scrolledRef.current = true
-      // Переход к конкретному сообщению (поиск/ответ/закреп) уже в процессе —
-      // эффект чуть выше synchronously запускает handleScrollToMessage раньше
-      // этого эффекта в том же коммите, но pendingMessageId в замыкании этого
-      // рендера ещё отражает "прыжок ожидается". Без этой проверки первый же
-      // рендер чата уводил вниз/на непрочитанное ДО того, как прыжок успевал
-      // подгрузить нужную страницу — и итоговая позиция оставалась там, а не
-      // на найденном сообщении.
-      if (pendingMessageId) return
+      // Адресный переход из поиска сам задаёт начальную позицию прокрутки.
+      if (pendingMessageId && (pendingChatId === null || pendingChatId === chat.id)) return
       // Смотрим is_read у уже загруженных сообщений напрямую, а не chat.unread_count
       // (это поле из отдельного, отдельно инвалидируемого запроса ['operator-chats']).
       // Раньше сообщения из кэша ['messages', chat.id] приходили с сетевой задержкой,
@@ -416,7 +403,7 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
       // мной", поэтому в кандидаты на "первое непрочитанное" берём только чужие.
       const firstUnread = messages.find(m => !m.is_read && m.sender_id !== currentUser?.id)
       if (firstUnread) {
-        setFirstUnreadId(firstUnread.id)
+        requestAnimationFrame(() => setFirstUnreadId(firstUnread.id))
         return
       }
       bottomRef.current?.scrollIntoView()
@@ -425,7 +412,10 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     if (jumpTargetRef.current !== null) return
     if (jumpScrolledRef.current) return
     if (isNearBottom()) bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages.length, isNearBottom])
+  })
+  useEffect(() => {
+    if (messageCount) scrollAfterMessageChange()
+  }, [messageCount])
   useEffect(() => {
     if (!firstUnreadId || scrolledToUnreadRef.current) return
     scrolledToUnreadRef.current = true
@@ -503,12 +493,14 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messagesData])
 
-  useEffect(() => {
+  const markInitiallyRead = useEffectEvent(() => {
     if (chat.unread_count > 0) {
-      chatsApi.markRead(chat.id).catch(() => {})
-      qc.invalidateQueries({ queryKey: ['operator-chats'] })
+      chatsApi.markRead(chat.id)
+        .then(() => qc.invalidateQueries({ queryKey: ['operator-chats'] }))
+        .catch(() => {})
     }
-  }, [chat.id])
+  })
+  useEffect(() => { markInitiallyRead() }, [chat.id])
 
   useEffect(() => {
     if (jumpTargetRef.current === null || messages.length === 0) return
@@ -601,13 +593,21 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
 
   const takeMutation = useMutation({
     mutationFn: () => chatsApi.takeChat(chat.id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['operator-chats'] }); toast.success('Чат взят — теперь вы можете отвечать') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['operator-chats'] })
+      qc.invalidateQueries({ queryKey: ['operator-chat', chat.id] })
+      toast.success('Чат взят — теперь вы можете отвечать')
+    },
     onError: () => toast.error('Не удалось взять чат'),
   })
 
   const botMutation = useMutation({
     mutationFn: () => chatsApi.returnToBot(chat.id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['operator-chats'] }); toast.success('Чат передан боту') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['operator-chats'] })
+      qc.invalidateQueries({ queryKey: ['operator-chat', chat.id] })
+      toast.success('Чат передан боту')
+    },
     onError: () => toast.error('Не удалось передать чат боту'),
   })
 
@@ -807,8 +807,6 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     if (!jumpMode || !messagesData) return
     if (bottomIntersectingRef.current) maybeFetchNewerMessages()
   }, [jumpMode, messagesData])
-
-  const toggleSearch = () => { setSearchOpen(v => !v); setSearchInput(''); setSearchQuery('') }
 
   const handleSelectMessage = useCallback((msg: ChatMessage) => {
     setSelectMode(true)
