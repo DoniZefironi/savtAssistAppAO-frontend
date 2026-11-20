@@ -8,7 +8,7 @@ import { setAccessToken } from '@/lib/api/client'
 interface AuthState {
   user: User | null
   setUser: (user: User | null) => void
-  logout: () => Promise<void>
+  logout: () => Promise<boolean>
 }
 
 // Профиль только в памяти: AuthBootstrap подтягивает его через /auth/me при
@@ -21,7 +21,11 @@ export const useAuthStore = create<AuthState>()((set) => ({
     set({ user: null })
     try {
       await authApi.logout()
-    } catch {}
-    try { localStorage.removeItem('savt-auth') } catch { /* storage недоступен */ }
+      return true
+    } catch {
+      return false
+    } finally {
+      try { localStorage.removeItem('savt-auth') } catch { /* storage недоступен */ }
+    }
   },
 }))

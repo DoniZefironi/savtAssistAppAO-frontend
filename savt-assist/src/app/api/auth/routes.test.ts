@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import axios, { AxiosError } from 'axios'
+import axios, { AxiosError, type AxiosResponse } from 'axios'
 
 const jar = vi.hoisted(() => ({ values: {} as Record<string, string> }))
 vi.mock('next/headers', () => ({
@@ -22,9 +22,9 @@ const plain = () => new Request('https://panel.example/api/auth/x', { method: 'P
 // Set-Cookie у ответа: нужна ли и с какими флагами
 const setCookie = (res: Response) => res.headers.get('set-cookie') ?? ''
 
-function axiosError(status: number, data: unknown): AxiosError {
+function axiosError(status: number, data: unknown, headers: AxiosResponse['headers'] = {}): AxiosError {
   const err = new AxiosError('fail')
-  err.response = { status, data, statusText: '', headers: {}, config: {} as never }
+  err.response = { status, data, statusText: '', headers, config: {} as never }
   return err
 }
 
@@ -113,6 +113,18 @@ describe('POST /api/auth/refresh', () => {
     expect(setCookie(res)).toBe('')
   })
 
+  it('429 передаёт причину и Retry-After от API, сохраняя текущую сессию', async () => {
+    jar.values.refresh_token = 'RATE-LIMITED'
+    const detail = 'Слишком много запросов. Попробуйте позже (20 per 1 minute)'
+    post.mockRejectedValueOnce(axiosError(429, { detail }, { 'retry-after': '23' }))
+
+    const res = await refresh(plain())
+    expect(res.status).toBe(429)
+    expect(await res.json()).toEqual({ detail })
+    expect(res.headers.get('retry-after')).toBe('23')
+    expect(setCookie(res)).toBe('')
+  })
+
   it('после отказа следующий заход получает честный ответ бэкенда, а не закэшированный отказ', async () => {
     jar.values.refresh_token = 'RETRY'
     post.mockRejectedValueOnce(axiosError(401, {}))
@@ -130,7 +142,7 @@ describe('POST /api/auth/logout', () => {
     post.mockResolvedValue({ data: {} })
     const res = await logout()
     expect(res.status).toBe(204)
-    expect(post).toHaveBeenCalledWith(expect.stringContaining('/auth/logout'), { refresh_token: 'RT' })
+    expect(post).toHaveBeenCalledWith(expect.stringContaining('/auth/logout'), { refresh_token: 'RT' }, { timeout: 5_000 })
     expect(setCookie(res)).toMatch(/refresh_token=;/)
   })
 

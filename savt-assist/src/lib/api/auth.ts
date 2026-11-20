@@ -29,6 +29,6 @@ export const authApi = {
   },
 
   logout: async (): Promise<void> => {
-    await withSessionLock(() => axios.post('/api/auth/logout'))
+    await withSessionLock(() => axios.post('/api/auth/logout', undefined, { timeout: 10_000 }))
   },
 }

@@ -53,16 +53,25 @@ export async function POST(request: Request) {
     res.cookies.set('refresh_token', tokens.refresh_token, refreshCookieOptions(tokens.refresh_token, request))
     return res
   } catch (error) {
-    const status = axios.isAxiosError(error) ? error.response?.status : undefined
-    if (status === 401) {
+    const upstream = axios.isAxiosError(error) ? error.response : undefined
+    if (upstream?.status === 401) {
       const res = NextResponse.json({ detail: 'Refresh failed' }, { status: 401 })
       res.cookies.delete('refresh_token')
       return res
     }
 
+    if (upstream?.status === 429) {
+      const detail = upstream.data?.detail
+      const retryAfter = upstream.headers['retry-after']
+      return NextResponse.json(
+        { detail: typeof detail === 'string' && detail.trim() ? detail : 'Слишком много запросов на восстановление сессии.' },
+        { status: 429, headers: typeof retryAfter === 'string' ? { 'Retry-After': retryAfter } : undefined },
+      )
+    }
+
     return NextResponse.json(
       { detail: 'Не удалось обновить сессию. Попробуйте позже.' },
-      { status: status === 429 ? 429 : 503 },
+      { status: 503 },
     )
   }
 }

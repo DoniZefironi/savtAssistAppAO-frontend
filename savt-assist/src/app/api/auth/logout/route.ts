@@ -10,7 +10,7 @@ export async function POST() {
 
   if (refreshToken) {
     try {
-      await axios.post(`${API_URL}/auth/logout`, { refresh_token: refreshToken })
+      await axios.post(`${API_URL}/auth/logout`, { refresh_token: refreshToken }, { timeout: 5_000 })
     } catch {}
   }
 
