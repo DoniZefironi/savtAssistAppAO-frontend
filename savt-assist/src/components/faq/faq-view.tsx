@@ -464,7 +464,7 @@ export function FaqView() {
       {editCat && !isReadOnly && <CategoryModal cat={editCat} onClose={() => setEditCat(null)} />}
 
       {deleteConfirm && !isReadOnly && (
-        <AppModal open onClose={() => setDeleteConfirm(null)}>
+        <AppModal open onClose={() => setDeleteConfirm(null)} label="Удаление из ЧаВо">
           <div className="px-6 py-5 min-w-0">
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">
               {deleteConfirm.type === 'category' ? 'Удалить категорию?' : 'Удалить вопрос?'}
@@ -657,7 +657,7 @@ function EntryModal({ entry, categories, defaultCategoryId, onClose, isReadOnly 
   const currentCat = categories.find(c => c.id === (entry?.category_id ?? categoryId))
 
   return (
-    <AppModal open onClose={onClose} className="sm:max-w-2xl">
+    <AppModal open onClose={onClose} className="sm:max-w-2xl" label={isReadOnly ? 'Просмотр вопроса' : isEdit ? 'Редактирование вопроса' : 'Новый вопрос'}>
       <div className="flex flex-col max-h-[85vh] min-w-0">
         <div className="bg-linear-to-r from-[#4A8FE7] to-[#1B3A72] px-4 sm:px-6 py-4 sm:py-5 shrink-0">
           <div className="flex items-start gap-3 sm:gap-4 pr-8 min-w-0">
@@ -755,7 +755,7 @@ function CategoryModal({ cat, parentId, onClose }: { cat: FaqCategory | null; pa
   })
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={isEdit ? 'Редактировать категорию' : parentId ? 'Новая подкатегория' : 'Новая категория'}>
       <div className="flex flex-col min-w-0">
         <div className="bg-linear-to-r from-[#4A8FE7] to-[#1B3A72] px-4 sm:px-6 py-4 sm:py-5 shrink-0">
           <div className="flex items-start gap-3 sm:gap-4 pr-8 min-w-0">

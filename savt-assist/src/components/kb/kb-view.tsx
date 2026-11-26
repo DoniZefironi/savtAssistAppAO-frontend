@@ -520,7 +520,7 @@ export function KbView() {
       {editCat && !isReadOnly && <CategoryModal cat={editCat} onClose={() => setEditCat(null)} />}
 
       {deleteConfirm && !isReadOnly && (
-        <AppModal open onClose={() => setDeleteConfirm(null)}>
+        <AppModal open onClose={() => setDeleteConfirm(null)} label="Удаление из базы знаний">
           <div className="px-6 py-5 min-w-0">
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">
               {deleteConfirm.type === 'category' ? 'Удалить категорию?' : 'Удалить статью?'}
@@ -755,7 +755,7 @@ function ArticleModal({ article, categories, defaultCategoryId, onClose, isReadO
     : [{ id: 'content', label: 'Контент' }]
 
   return (
-    <AppModal open onClose={onClose} className="sm:max-w-2xl">
+    <AppModal open onClose={onClose} className="sm:max-w-2xl" label={isReadOnly ? 'Просмотр статьи' : isEdit ? 'Редактирование статьи' : 'Новая статья'}>
       <div className="flex flex-col max-h-[85vh] min-w-0">
         <div className="bg-linear-to-r from-[#4A8FE7] to-[#1B3A72] px-4 sm:px-6 py-4 sm:py-5 shrink-0">
           <div className="flex items-start gap-3 sm:gap-4 pr-8 min-w-0">
@@ -991,7 +991,7 @@ function AttachmentsTab({ article }: { article: KbArticleDetail }) {
       )}
 
       {deleteTarget && (
-        <AppModal open onClose={() => setDeleteTarget(null)}>
+        <AppModal open onClose={() => setDeleteTarget(null)} label="Удалить вложение?">
           <div className="px-6 py-5 min-w-0">
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">Удалить вложение?</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300 mb-1 wrap-break-word">
@@ -1087,7 +1087,7 @@ function CategoryModal({ cat, parentId, onClose }: { cat: KbCategory | null; par
   })
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={isEdit ? 'Редактировать категорию' : parentId ? 'Новая подкатегория' : 'Новая категория'}>
       <div className="flex flex-col min-w-0">
         <div className="bg-linear-to-r from-[#4A8FE7] to-[#1B3A72] px-4 sm:px-6 py-4 sm:py-5 shrink-0">
           <div className="flex items-start gap-3 sm:gap-4 pr-8 min-w-0">

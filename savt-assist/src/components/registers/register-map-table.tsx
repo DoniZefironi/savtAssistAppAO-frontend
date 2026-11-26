@@ -1,6 +1,7 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { ClipboardPaste } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -110,7 +111,7 @@ function parseImportText(text: string): ParsedRow[] {
 // телеметрия» с собственным выбором ШУ), а то, какие биты вообще описаны:
 // клик по пустому квадрату открывает форму добавления именно этого бита,
 // клик по заполненному — редактирование уже существующего.
-export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, onUpdate, updatingId, onDelete, deletingId, emptyLabel }: {
+export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, onUpdate, updatingId, onDelete, deletingId, emptyLabel, renderPageHeader }: {
   items: RegisterRow[]
   isLoading: boolean
   canEdit: boolean
@@ -127,6 +128,7 @@ export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, o
   onDelete: (id: number) => void
   deletingId: number | null
   emptyLabel: string
+  renderPageHeader?: (editActions: ReactNode) => ReactNode
 }) {
   const [search, setSearch] = useState('')
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
@@ -139,6 +141,7 @@ export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, o
 
   const [showAdd, setShowAdd] = useState(false)
   const [mode, setMode] = useState<AddMode>('single')
+  const scrollRef = useRef<HTMLDivElement>(null)
 
   // single
   const [address, setAddress] = useState('')
@@ -228,18 +231,23 @@ export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, o
     setMode('single')
   }
 
+  const showEditor = () => {
+    setShowAdd(true)
+    scrollRef.current?.scrollTo({ top: 0 })
+  }
+
   const openCreate = () => {
     setAddress(''); setBit(''); setName(''); setDescription('')
     setError(null)
     setMode('single')
-    setShowAdd(true)
+    showEditor()
   }
 
   const openImport = () => {
     setImportText('')
     setError(null)
     setMode('import')
-    setShowAdd(true)
+    showEditor()
   }
 
   // Клик по пустому квадрату в сетке битов — сразу открыть форму с уже
@@ -251,7 +259,7 @@ export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, o
     setName('')
     setDescription('')
     setError(null)
-    setShowAdd(true)
+    showEditor()
   }
 
   const handleAddSingle = async () => {
@@ -323,51 +331,64 @@ export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, o
     for (const row of group.rows) onDelete(row.id)
   }
 
-  if (isLoading) {
-    return (
-      <div className="space-y-2 px-6 py-4">
-        {[1, 2, 3].map(i => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
-      </div>
-    )
-  }
+  const isPage = Boolean(renderPageHeader)
+  const editActions = canEdit && !showAdd && !isLoading && (
+    <>
+      <Button variant="outline" onClick={openImport} className={cn('cursor-pointer px-3 text-xs', isPage ? 'h-9' : 'h-8')}>
+        {isPage ? <ClipboardPaste className="size-3.5" /> : <ImportIcon className="mr-1.5 size-3.5" />}
+        Импорт
+      </Button>
+      <Button
+        onClick={openCreate}
+        aria-label="Создать регистр"
+        className={cn('cursor-pointer bg-[#1B3A72] px-3 text-xs hover:bg-[#1B3A72]/90 dark:text-white', isPage ? 'h-9' : 'h-8')}
+      >
+        <PlusIcon className={cn('size-3.5', !isPage && 'mr-1.5')} />
+        {isPage ? <><span className="hidden sm:inline">Создать регистр</span><span className="sm:hidden">Создать</span></> : 'Создать регистр'}
+      </Button>
+    </>
+  )
 
-  return (
-    <div className="@container px-4 sm:px-6 py-4">
+  const content = isLoading ? (
+    <div className={cn('space-y-2', !isPage && 'px-6 py-4')}>
+      {[1, 2, 3].map(i => <Skeleton key={i} className="h-10 w-full rounded-lg" />)}
+    </div>
+  ) : (
+    <div className={cn('@container', !isPage && 'px-4 py-4 sm:px-6')}>
       {/* Поиск, счётчик и кнопки — всегда наверху, а не под таблицей: при
           сотнях строк (десятки адресов по 16 битов) внизу их было не найти
           без прокрутки мимо всего списка. */}
       {(canEdit || items.length > 0) && (
-        <div className="flex items-center justify-between gap-3 mb-3 flex-wrap">
-          <div className="relative flex-1 min-w-48 max-w-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className={cn('relative flex-1', isPage ? 'basis-full sm:min-w-48 sm:max-w-sm sm:basis-auto' : 'min-w-48 max-w-sm')}>
             <SearchIcon className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
             <input
               value={search}
               onChange={e => setSearch(e.target.value)}
+              aria-label="Поиск по карте регистров"
               placeholder="Адрес, номер бита или описание"
               className="w-full pl-8 pr-2 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none focus:border-[#4A8FE7] placeholder:text-slate-400"
             />
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-slate-400 whitespace-nowrap">{groups.length} адресов, {filteredItems.length} записей</span>
+          <div className={cn(
+            'flex flex-wrap items-center gap-2',
+            isPage && 'min-h-8 w-full justify-between sm:w-auto sm:flex-1',
+          )}>
+            <span className="whitespace-nowrap text-xs tabular-nums text-slate-500 dark:text-slate-400">{groups.length} адресов, {filteredItems.length} записей</span>
             {!searchLower && groups.length > 0 && (
               <button
+                type="button"
                 onClick={() => setExpanded(expanded.size === groups.length ? new Set() : new Set(groups.map(g => g.address)))}
-                className="text-xs text-slate-400 hover:text-[#1B3A72] dark:hover:text-blue-400 transition-colors cursor-pointer whitespace-nowrap"
+                className={cn(
+                  'cursor-pointer whitespace-nowrap text-xs text-slate-500 transition-colors hover:text-[#1B3A72] dark:text-slate-400 dark:hover:text-blue-400',
+                  isPage && 'rounded-md px-2 py-1.5 font-medium hover:bg-slate-200/70 dark:hover:bg-slate-800',
+                )}
               >
                 {expanded.size === groups.length ? 'Свернуть всё' : 'Развернуть всё'}
               </button>
             )}
-            {canEdit && !showAdd && (
-              <>
-                <Button variant="outline" onClick={openImport} className="h-8 text-xs px-3 cursor-pointer">
-                  <ImportIcon className="w-3.5 h-3.5 mr-1.5" /> Импорт
-                </Button>
-                <Button onClick={openCreate} className="h-8 text-xs px-3 bg-[#1B3A72] hover:bg-[#1B3A72]/90 cursor-pointer dark:text-white">
-                  <PlusIcon className="w-3.5 h-3.5 mr-1.5" /> Создать регистр
-                </Button>
-              </>
-            )}
+            {!isPage && editActions}
           </div>
         </div>
       )}
@@ -646,6 +667,17 @@ export function RegisterMapTable({ items, isLoading, canEdit, onAdd, isAdding, o
           </div>
         </div>
       )}
+    </div>
+  )
+
+  if (!renderPageHeader) return content
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {renderPageHeader(editActions)}
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-3 pb-4 sm:px-6 sm:pb-6">
+        {content}
+      </div>
     </div>
   )
 }

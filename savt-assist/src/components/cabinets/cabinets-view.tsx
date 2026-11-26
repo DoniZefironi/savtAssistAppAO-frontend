@@ -581,7 +581,7 @@ export function CabinetsView({ isAdmin }: Props) {
       <ProjectQrDialog project={qrProject} onClose={() => setQrProject(null)} />
 
       {deleteProjectConfirm && (
-        <AppModal open onClose={() => setDeleteProjectConfirm(null)}>
+        <AppModal open onClose={() => setDeleteProjectConfirm(null)} label="Удалить проект?">
           <div className="px-6 py-5 min-w-0">
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">Удалить проект?</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300 mb-1 wrap-break-word">

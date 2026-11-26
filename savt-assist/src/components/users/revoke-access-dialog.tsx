@@ -37,7 +37,7 @@ export function RevokeAccessDialog({ title, warning, confirmLabel, pending, erro
   }
 
   return (
-    <AppModal open onClose={onClose} className="sm:max-w-md">
+    <AppModal open onClose={onClose} className="sm:max-w-md" label={title}>
       <div className="min-w-0">
         <div className="flex items-center gap-3 px-5 pr-14 py-4 text-white bg-red-500">
           <AlertTriangle className="w-5 h-5 shrink-0" />
@@ -58,7 +58,7 @@ export function RevokeAccessDialog({ title, warning, confirmLabel, pending, erro
               placeholder="Для журнала аудита, пользователь её не увидит"
               rows={3}
               maxLength={MAX_REASON}
-              autoFocus
+              data-modal-autofocus
               className={cn(
                 'w-full px-3 py-2 rounded-lg border bg-white dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-200 resize-none focus:outline-none',
                 showInvalid

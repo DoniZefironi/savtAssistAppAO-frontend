@@ -31,6 +31,7 @@ import { PinnedBanner } from './pinned-banner'
 import { ChatComposer, STICKERS } from './chat-composer'
 import { ChatConfirmDialog } from './chat-confirm-dialog'
 import { useRealtimeEvents, type RealtimeEnvelope } from '@/lib/hooks/use-realtime-events'
+import { RealtimeStatus } from '@/components/ui/realtime-status'
 import { CabinetDetailDialog } from '@/components/cabinets/cabinet-detail-dialog'
 import { UserDialog } from '@/components/users/user-dialog'
 
@@ -218,14 +219,8 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     queryFn: ({ pageParam }) => chatsApi.getMessages(chat.id, pageParam?.before_id, pageParam?.after_id),
     getNextPageParam: (lastPage) => lastPage.length < 30 ? undefined : { before_id: lastPage[lastPage.length - 1]?.id },
     getPreviousPageParam: (firstPage) => firstPage.length < 30 ? undefined : { after_id: firstPage[0]?.id },
-    // Реальный баг: возвращаясь в чат, который уже листали (>30с назад — глобальный
-    // staleTime из providers.tsx), react-query по умолчанию считает кэш всех ранее
-    // загруженных страниц устаревшим и на маунте перезапрашивает их ВСЕ по очереди,
-    // от первой (самые старые из подгруженных) к последней. Скролл-к-низу срабатывает
-    // только один раз за маунт (scrolledRef) — пока страницы дозагружаются одна за
-    // другой, список визуально "застревает" там, где отрисовалась первая из них, то
-    // есть у начала истории вместо конца. Актуальность и так поддерживают SSE-события
-    // (handleRealtimeEvent/handleRealtimeReconnect выше) — авторефетч на маунте не нужен.
+    // Сверка с сервером запускается при открытии SSE, когда новые события
+    // уже можно принять и применить поверх снимка.
     refetchOnMount: false,
   })
 
@@ -340,12 +335,17 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     }
   }, [qc, chat.id, jumpMode, isNearBottom, patchAllMessageQueries])
 
-  const handleRealtimeReconnect = useCallback(() => {
-    qc.invalidateQueries({ queryKey: ['messages', chat.id] })
-    qc.invalidateQueries({ queryKey: ['pinned-messages', chat.id] })
+  const synchronizeConversation = useCallback(async () => {
+    const filters = { queryKey: ['messages', chat.id] }
+    await qc.cancelQueries({ ...filters, predicate: (query) => query.state.data === undefined && query.isActive() })
+    void qc.invalidateQueries({ queryKey: ['pinned-messages', chat.id] })
+    void qc.invalidateQueries({ queryKey: ['chat-attachments', chat.id] })
+    await qc.invalidateQueries(filters, { throwOnError: true })
   }, [qc, chat.id])
 
-  useRealtimeEvents(`/operator/events/chats/${chat.id}`, MESSAGE_EVENT_TYPES, handleRealtimeEvent, handleRealtimeReconnect)
+  const conversationConnection = useRealtimeEvents(
+    `/operator/events/chats/${chat.id}`, MESSAGE_EVENT_TYPES, handleRealtimeEvent, synchronizeConversation,
+  )
 
   const { data: searchResults = [] } = useQuery({
     queryKey: ['messages-search', chat.id, searchQuery],
@@ -942,6 +942,11 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
         onClearHistory={() => { setConfirmModal('clear'); setHeaderMenuOpen(false) }}
         onDeleteChat={() => { setConfirmModal('delete'); setHeaderMenuOpen(false) }}
           canDeleteChat={currentUser?.role !== 'operator'}
+      />
+
+      <RealtimeStatus
+        {...conversationConnection}
+        className={conversationConnection.status === 'connected' ? 'sr-only' : 'shrink-0 px-4 py-2'}
       />
 
       {!!activePin && !searchOpen && (

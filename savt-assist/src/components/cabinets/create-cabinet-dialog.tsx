@@ -147,7 +147,7 @@ export function CreateCabinetDialog({ open, onClose, projectId }: Props) {
   }
 
   return (
-    <AppModal open={open} onClose={handleClose} className="sm:max-w-2xl">
+    <AppModal open={open} onClose={handleClose} className="sm:max-w-2xl" label="Добавить ШУ">
       {/* min-w-0 — без него grid-item (Popup — display:grid) не сжимается ниже
           ширины контента и вылезает шире модалки, см. cabinet-detail-dialog.tsx */}
       <div className="flex flex-col max-h-[85vh] min-w-0">

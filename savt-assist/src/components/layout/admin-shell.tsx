@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { AdminSidebar } from './admin-sidebar'
 import { AdminHeader } from './admin-header'
 import { AuthBootstrap } from './auth-bootstrap'
+import { PanelRouteGuard } from './panel-route-guard'
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -15,7 +16,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <main className="flex-1 flex flex-col overflow-hidden min-w-0">
           <AdminHeader onMenuClick={() => setSidebarOpen(true)} />
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-            {children}
+            <PanelRouteGuard>{children}</PanelRouteGuard>
           </div>
         </main>
       </div>

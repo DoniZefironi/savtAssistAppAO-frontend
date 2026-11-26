@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { registersApi } from '@/lib/api/registers'
 import { useRealtimeEvents } from '@/lib/hooks/use-realtime-events'
+import { RealtimeStatus } from '@/components/ui/realtime-status'
 import { cn } from '@/lib/utils'
 import type { TelemetryRegister } from '@/types'
 
@@ -49,7 +50,11 @@ export function TelemetryLiveBoard({ cabinetId, allowToggle = true, initialInclu
 
   useEffect(() => () => { if (debounceRef.current) clearTimeout(debounceRef.current) }, [])
 
-  useRealtimeEvents(`/operator/events/cabinets/${cabinetId}/telemetry`, ['telemetry.created'], refresh, refresh)
+  const connection = useRealtimeEvents(`/operator/events/cabinets/${cabinetId}/telemetry`, ['telemetry.created'], refresh, async () => {
+    const filters = { queryKey, exact: true }
+    await qc.cancelQueries({ ...filters, predicate: (query) => query.state.data === undefined })
+    await qc.invalidateQueries(filters, { throwOnError: true })
+  })
 
   const registers = [...(data?.registers ?? [])].sort((a, b) => sortKey(a) - sortKey(b))
 
@@ -61,10 +66,7 @@ export function TelemetryLiveBoard({ cabinetId, allowToggle = true, initialInclu
           <span className="w-2.5 h-2.5 rounded-full bg-amber-500/70" />
           <span className="w-2.5 h-2.5 rounded-full bg-emerald-500/70" />
           <span className="text-xs text-slate-500 font-mono ml-2">текущее состояние</span>
-          <span className="flex items-center gap-1 ml-1" title="Обновляется в реальном времени">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[10px] text-emerald-500/80 font-mono">live</span>
-          </span>
+          <RealtimeStatus {...connection} className="ml-1" />
         </div>
         {allowToggle && (
           <button

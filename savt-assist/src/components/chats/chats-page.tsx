@@ -11,6 +11,7 @@ import { cabinetsApi } from '@/lib/api/cabinets'
 import { useChatNavStore } from '@/lib/store/chat-nav'
 import { usePersistentState } from '@/lib/hooks/use-persistent-state'
 import { useRealtimeEvents } from '@/lib/hooks/use-realtime-events'
+import { RealtimeStatus } from '@/components/ui/realtime-status'
 import { attachmentPreviewLabel } from './attachment-view'
 import type { Chat, ChatMessage } from '@/types'
 
@@ -95,14 +96,17 @@ export function ChatsPage() {
     queryFn: () => chatsApi.getChats({ search: chatSearch || undefined, archived }),
   })
 
-  // Realtime вместо поллинга — см. README-backend.md, "Realtime (SSE) для
-  // операторской панели". Доставка at-most-once, поэтому по факту реконнекта
-  // (после разрыва соединения) дополнительно перезапрашиваем список целиком.
   const refreshChats = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ['operator-chats'] })
     void qc.invalidateQueries({ queryKey: ['operator-chat'] })
+    return qc.invalidateQueries({ queryKey: ['operator-chats'] })
   }, [qc])
-  useRealtimeEvents('/operator/events/chats', CHAT_LIST_EVENT_TYPES, refreshChats, refreshChats)
+  const synchronizeChats = useCallback(async () => {
+    const filters = { queryKey: ['operator-chats'] }
+    await qc.cancelQueries({ ...filters, predicate: (query) => query.state.data === undefined })
+    void qc.invalidateQueries({ queryKey: ['operator-chat'] })
+    await qc.invalidateQueries(filters, { throwOnError: true })
+  }, [qc])
+  const chatsConnection = useRealtimeEvents('/operator/events/chats', CHAT_LIST_EVENT_TYPES, refreshChats, synchronizeChats)
 
   const { data: cabinetsData } = useQuery({
     queryKey: ['cabinets-for-chat'],
@@ -201,6 +205,10 @@ export function ChatsPage() {
         } ${isSnapping ? 'transition-[width] duration-150' : ''}`}
         style={isDesktop ? { width: panelWidth } : undefined}
       >
+        <RealtimeStatus
+          {...chatsConnection}
+          className={chatsConnection.status === 'connected' ? 'sr-only' : 'shrink-0 px-3 py-2'}
+        />
         <ChatListPanel
           chats={chats}
           selectedId={enrichedSelected?.id ?? null}

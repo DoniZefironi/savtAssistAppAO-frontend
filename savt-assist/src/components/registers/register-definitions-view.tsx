@@ -108,37 +108,46 @@ export function RegisterDefinitionsView() {
     // а не часть прокручиваемого содержимого, поэтому всегда прижата к низу
     // и всегда видна, свёрнута она или раскрыта.
     <div className="flex flex-col h-full bg-slate-50 dark:bg-slate-900">
-      <div className="px-3 sm:px-6 pt-4 sm:pt-6 pb-4 sm:pb-5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700/60 shrink-0 flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg sm:text-xl font-bold text-slate-800 dark:text-slate-100">Карта регистров</h1>
-          <p className="text-sm text-slate-400 mt-0.5">
-            Стандартная расшифровка адресов, общая для всех ШУ. Для отдельного ШУ её можно дополнить или переопределить на вкладке «Переопределения карты» в его карточке.
-          </p>
-        </div>
-        <Button variant="outline" onClick={() => exportMut.mutate()} disabled={exportMut.isPending} className="h-8 text-xs px-3 shrink-0 cursor-pointer">
-          <Download className="w-3.5 h-3.5 mr-1.5" /> {exportMut.isPending ? 'Экспорт...' : 'Скачать Excel'}
-        </Button>
-      </div>
-
-      <div className="flex-1 min-h-0 overflow-y-auto px-3 sm:px-6 py-4 sm:py-6">
-        <div className="bg-white dark:bg-slate-900 rounded-xl border border-slate-100 dark:border-slate-700/60 overflow-hidden">
-          <RegisterMapTable
-            items={data ?? []}
-            isLoading={isLoading}
-            canEdit={isAdmin}
-            onAdd={async (dtos) => (await addMut.mutateAsync(dtos)).failed === 0}
-            isAdding={addMut.isPending}
-            onUpdate={async (id, dto) => {
-              try { await updateMut.mutateAsync({ id, dto }); return true }
-              catch { return false }
-            }}
-            updatingId={updatingId}
-            onDelete={(id) => deleteMut.mutate(id)}
-            deletingId={deletingId}
-            emptyLabel="Карта регистров пока пуста"
-          />
-        </div>
-      </div>
+      <RegisterMapTable
+        items={data ?? []}
+        isLoading={isLoading}
+        canEdit={isAdmin}
+        onAdd={async (dtos) => (await addMut.mutateAsync(dtos)).failed === 0}
+        isAdding={addMut.isPending}
+        onUpdate={async (id, dto) => {
+          try { await updateMut.mutateAsync({ id, dto }); return true }
+          catch { return false }
+        }}
+        updatingId={updatingId}
+        onDelete={(id) => deleteMut.mutate(id)}
+        deletingId={deletingId}
+        emptyLabel="Карта регистров пока пуста"
+        renderPageHeader={(editActions) => (
+          <header className="flex shrink-0 flex-wrap items-start gap-x-6 gap-y-3 px-3 pt-4 pb-4 sm:px-6 sm:pt-6">
+            <div className="min-w-0 flex-1 basis-80">
+              <h1 className="text-lg font-bold text-slate-800 sm:text-xl dark:text-slate-100">Карта регистров</h1>
+              <p className="mt-1 max-w-xl text-sm text-slate-500 dark:text-slate-400">
+                Общая карта для всех ШУ. Для отдельного ШУ действуют настройки из вкладки «Переопределения карты» в его карточке.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="ghost"
+                onClick={() => exportMut.mutate()}
+                disabled={exportMut.isPending}
+                aria-label={exportMut.isPending ? 'Экспорт…' : 'Скачать Excel'}
+                className="h-9 cursor-pointer px-2.5 text-xs"
+              >
+                <Download className="size-3.5" />
+                {exportMut.isPending ? 'Экспорт…' : (
+                  <><span className="hidden sm:inline">Скачать Excel</span><span className="sm:hidden">Excel</span></>
+                )}
+              </Button>
+              {editActions}
+            </div>
+          </header>
+        )}
+      />
 
       <div className="shrink-0 border-t border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
         {/* Заголовок и combobox — теперь статичная шапка, не разворачивается
@@ -152,7 +161,7 @@ export function RegisterDefinitionsView() {
         >
           <div className="flex items-center gap-2 min-w-0">
             <ChevronDown className={cn('w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200', telemetryOpen && 'rotate-180')} />
-            <span className="font-semibold text-sm text-slate-800 dark:text-slate-100 shrink-0">Сырая телеметрия</span>
+            <span className="text-sm leading-tight font-semibold text-slate-800 sm:shrink-0 dark:text-slate-100">Сырая телеметрия</span>
             {!telemetryOpen && (
               <span className="text-xs text-slate-400 truncate hidden sm:inline">
                 — выберите ШУ, чтобы видеть его текущие сырые значения прямо во время заполнения карты
@@ -167,7 +176,7 @@ export function RegisterDefinitionsView() {
               здесь явный setTelemetryOpen(true): клик по выбору ШУ должен
               сразу открывать панель с консолью, а не требовать отдельного
               клика по шапке до и после выбора. */}
-          <div className="shrink-0 w-56" onClick={e => { e.stopPropagation(); setTelemetryOpen(true) }}>
+          <div className="w-40 max-w-[45%] shrink-0 sm:w-56 sm:max-w-none" onClick={e => { e.stopPropagation(); setTelemetryOpen(true) }}>
             <CabinetCombobox
               value={rawFeedCabinetId}
               valueLabel={rawFeedCabinet ? cabinetLabel(rawFeedCabinet) : undefined}

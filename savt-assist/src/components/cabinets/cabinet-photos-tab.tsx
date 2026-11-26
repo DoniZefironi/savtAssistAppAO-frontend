@@ -1,10 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { AppModal } from '@/components/ui/app-modal'
+import { AppModal, useModalLayer } from '@/components/ui/app-modal'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
@@ -193,7 +193,7 @@ function PhotosTabCore({ owner, isAdmin }: { owner: PhotoOwner; isAdmin: boolean
       )}
 
       {deleteTarget && (
-        <AppModal open onClose={() => setDeleteTarget(null)}>
+        <AppModal open onClose={() => setDeleteTarget(null)} label="Удалить фото?">
           <div className="px-6 py-5 min-w-0">
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">Удалить фото?</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300 mb-1 wrap-break-word">
@@ -244,7 +244,7 @@ function PhotoTile({ photo, onOpen, onDelete, onUpdate, deleting, updating }: {
   // Редактирование — в модалке, а не поверх плитки: плитки специально сделаны
   // мелкими (до 6 в ряд), и форма с текстовым полем в них physически не помещалась.
   const editModal = editing && (
-    <AppModal open onClose={handleCancel}>
+    <AppModal open onClose={handleCancel} label="Фотография">
       <div className="px-6 py-5 min-w-0 space-y-3">
         <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">Фотография</h3>
         <img
@@ -332,38 +332,43 @@ function PhotoLightbox({ photos, initialIdx, onClose }: {
 }) {
   const [idx, setIdx] = useState(initialIdx)
   const photo = photos[idx]
-
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-      if (e.key === 'ArrowLeft') setIdx(i => Math.max(0, i - 1))
-      if (e.key === 'ArrowRight') setIdx(i => Math.min(photos.length - 1, i + 1))
-    }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
-  }, [onClose, photos.length])
+  const ref = useRef<HTMLDivElement>(null)
+  const { index, isTop } = useModalLayer(true, onClose, ref)
 
   if (typeof document === 'undefined') return null
 
-  // Портал в body + zIndex выше модального стека, лёгкий фон с блюром вместо
-  // сплошного чёрного — тот же стиль, что у ImageLightbox в attachment-view.tsx
-  // (см. его комментарий): открывается эта галерея обычно из вкладки «Фото»
-  // внутри CabinetDetailDialog/ProjectDetailDialog, без портала её обрезал бы
-  // overflow-hidden модалки.
   return createPortal(
     <div
-      className="fixed inset-0 z-[1300] bg-black/10 supports-backdrop-filter:backdrop-blur-xs flex items-center justify-center animate-in fade-in-0 duration-100"
-      onClick={onClose}
+      ref={ref}
+      role="dialog"
+      aria-label="Просмотр фотографий"
+      aria-modal={isTop || undefined}
+      tabIndex={-1}
+      style={{ zIndex: 1200 + index * 10 }}
+      className="fixed inset-0 bg-black/10 supports-backdrop-filter:backdrop-blur-xs flex items-center justify-center outline-none animate-in fade-in-0 duration-100"
+      onPointerDown={event => event.stopPropagation()}
+      onClick={event => { if (event.target === event.currentTarget) onClose() }}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+        event.preventDefault()
+        const step = event.key === 'ArrowLeft' ? -1 : 1
+        setIdx(current => Math.max(0, Math.min(photos.length - 1, current + step)))
+      }}
     >
       <button
+        type="button"
+        aria-label="Закрыть просмотр фотографий"
+        data-modal-autofocus
         onClick={onClose}
         className="absolute top-4 right-4 w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white transition-colors cursor-pointer z-10"
       >
         <XIcon className="w-5 h-5" />
       </button>
 
-      <div className="flex items-center gap-4 px-4 max-w-5xl w-full" onClick={e => e.stopPropagation()}>
+      <div className="flex items-center gap-4 px-4 max-w-5xl w-full">
         <button
+          type="button"
+          aria-label="Предыдущая фотография"
           onClick={() => setIdx(i => Math.max(0, i - 1))}
           disabled={idx === 0}
           className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white shrink-0 transition-colors cursor-pointer disabled:opacity-20"
@@ -386,6 +391,8 @@ function PhotoLightbox({ photos, initialIdx, onClose }: {
         </div>
 
         <button
+          type="button"
+          aria-label="Следующая фотография"
           onClick={() => setIdx(i => Math.min(photos.length - 1, i + 1))}
           disabled={idx === photos.length - 1}
           className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center text-white shrink-0 transition-colors cursor-pointer disabled:opacity-20"

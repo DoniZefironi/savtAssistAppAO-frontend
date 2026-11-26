@@ -38,7 +38,7 @@ interface Props {
 
 export function CabinetDetailDialog({ cabinetId, initialMode = 'view', onClose }: Props) {
   return (
-    <AppModal open={cabinetId !== null} onClose={onClose}>
+    <AppModal open={cabinetId !== null} onClose={onClose} label={`Шкаф управления #${cabinetId}`}>
       {cabinetId !== null && (
         <DetailContent
           cabinetId={cabinetId}

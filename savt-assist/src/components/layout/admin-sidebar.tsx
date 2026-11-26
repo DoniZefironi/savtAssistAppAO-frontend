@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { cn } from '@/lib/utils'
+import { cn, isSuperadminRole } from '@/lib/utils'
 import { useAuthStore } from '@/lib/store/auth'
 import { usePersistentState } from '@/lib/hooks/use-persistent-state'
 import Image from 'next/image'
@@ -16,7 +16,7 @@ export function AdminSidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolea
   const { user } = useAuthStore()
 
   const isOperator = user?.role === 'operator'
-  const isSuperadmin = user?.role === 'superadmin'
+  const isSuperadmin = isSuperadminRole(user?.role)
   const base = isOperator ? '/operator' : '/admin'
 
   const navItems = [
@@ -29,9 +29,6 @@ export function AdminSidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolea
     { href: `${base}/faq`, label: 'ЧаВо', icon: QuestionIcon },
     { href: `${base}/register-definitions`, label: 'Карта регистров', icon: CpuChipIcon },
     ...(!isOperator ? [{ href: `${base}/settings`, label: 'Настройки', icon: SettingsIcon }] : []),
-    // Полный журнал (CUD по шкафам/проектам/пользователям и т.п.) видит только
-    // суперадмин — обычным админу/оператору бэкенд и так сузил бы выдачу до
-    // заявок, но отдельный пункт меню для них не нужен (это уже видно в «Заявках»)
     ...(isSuperadmin ? [{ href: `${base}/audit-logs`, label: 'Журнал действий', icon: ScrollTextIcon }] : []),
   ]
 

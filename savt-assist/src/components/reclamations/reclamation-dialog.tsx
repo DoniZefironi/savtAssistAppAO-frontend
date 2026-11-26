@@ -41,7 +41,7 @@ export function ReclamationDialog({ reclamationId, onClose }: { reclamationId: n
 
   if (!r) {
     return (
-      <AppModal open onClose={onClose}>
+      <AppModal open onClose={onClose} label={`Рекламация #${reclamationId}`}>
         <div className="p-6">
           {isLoading && <div className="space-y-2">{[1, 2, 3].map(i => <Skeleton key={i} className="h-8 w-full rounded-lg" />)}</div>}
           {isError && <p className="text-sm text-slate-400">Не удалось загрузить рекламацию</p>}
@@ -52,7 +52,7 @@ export function ReclamationDialog({ reclamationId, onClose }: { reclamationId: n
 
   return (
     <>
-      <AppModal open onClose={onClose}>
+      <AppModal open onClose={onClose} label={`Рекламация #${reclamationId}`}>
         <div className="flex flex-col max-h-[85vh] min-w-0">
           <DialogHeader
             icon={<ReclamationModalIcon />}

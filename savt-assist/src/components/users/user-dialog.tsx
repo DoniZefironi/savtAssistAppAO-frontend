@@ -140,7 +140,7 @@ export function UserDialog({ userId, role, onClose }: { userId: number; role: st
   }
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={`${roleLabel(role)} #${userId}`}>
       {isLoading && canFetchDetail ? (
         <UserSkeleton />
       ) : !canFetchDetail ? (

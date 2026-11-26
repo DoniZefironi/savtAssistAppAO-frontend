@@ -91,5 +91,5 @@ export function ChangePasswordDialog({ onClose, required = false }: { onClose: (
       </main>
     )
   }
-  return <AppModal open onClose={saving ? () => {} : onClose} className="sm:max-w-md">{form}</AppModal>
+  return <AppModal open label="Смена пароля" onClose={saving ? () => {} : onClose} className="sm:max-w-md">{form}</AppModal>
 }

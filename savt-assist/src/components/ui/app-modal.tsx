@@ -1,12 +1,13 @@
 'use client'
 
-import { Component, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Component, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { useModalStackStore } from '@/lib/store/modal-stack'
 
 interface Props {
   open: boolean
+  label: string
   onClose: () => void
   children: React.ReactNode
   className?: string
@@ -47,30 +48,58 @@ class ModalErrorBoundary extends Component<{ onClose: () => void; children: Reac
 // заголовком. Единая эвристика вместо правки заголовка в каждой из ~15 модалок.
 const DRAG_BAND = 64
 const NO_DRAG_SELECTOR = 'button, a, input, textarea, select, [role="button"], [data-no-drag]'
+const TABBABLE_SELECTOR = 'a[href], button, input, select, textarea, summary, iframe, audio[controls], video[controls], [contenteditable], [tabindex]'
 
-export function AppModal({ open, onClose, children, className }: Props) {
+function focusModal(element: HTMLElement) {
+  element.querySelector<HTMLElement>('[data-modal-autofocus]:not(:disabled)')?.focus({ preventScroll: true })
+  if (!element.contains(document.activeElement)) element.focus({ preventScroll: true })
+}
+
+export function useModalLayer(open: boolean, onClose: () => void, boxRef: RefObject<HTMLElement | null>) {
   const id = useId()
   const stack = useModalStackStore((s) => s.stack)
-  const register = useModalStackStore((s) => s.register)
-  const unregister = useModalStackStore((s) => s.unregister)
-  const bringToFront = useModalStackStore((s) => s.bringToFront)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
+  const dismiss = useEffectEvent(onClose)
+  const index = Math.max(stack.findIndex((entry) => entry.id === id), 0)
+  const isTop = stack.at(-1)?.id === id
 
+  useLayoutEffect(() => {
+    const element = boxRef.current
+    if (!open || !element) return
+    const active = document.activeElement
+    if (!element.contains(active)) returnFocusRef.current = active instanceof HTMLElement ? active : null
+    useModalStackStore.getState().register({ id, onClose: () => dismiss(), element, returnFocus: returnFocusRef.current })
+    focusModal(element)
+
+    return () => {
+      const { stack, unregister } = useModalStackStore.getState()
+      const closing = stack.at(-1)
+      unregister(id)
+      if (closing?.id !== id) return
+
+      queueMicrotask(() => {
+        const top = useModalStackStore.getState().stack.at(-1)?.element
+        const active = document.activeElement
+        if (top?.contains(active) || (!top && active !== document.body && !element.contains(active))) return
+        const target = closing.returnFocus
+        if (target?.isConnected && (!top || top.contains(target))) target.focus({ preventScroll: true })
+        if (top && !top.contains(document.activeElement)) focusModal(top)
+      })
+    }
+  }, [open, id, boxRef])
+
+  return { index, isTop, bringToFront: () => useModalStackStore.getState().bringToFront(id) }
+}
+
+export function AppModal({ open, label, onClose, children, className }: Props) {
   const boxRef = useRef<HTMLDivElement>(null)
+  const { index, isTop, bringToFront } = useModalLayer(open, onClose, boxRef)
   // null = ещё не двигали, окно центрируется чистым CSS (translate -50%/-50%).
   // Специально не сбрасывается при повторном открытии одного и того же
   // компонента (open={bool} без размонтирования) — окно остаётся там, куда
   // его перетащили в прошлый раз, как обычно ведут себя окна в ОС.
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origX: number; origY: number; w: number } | null>(null)
-
-  useEffect(() => {
-    if (!open) return
-    register(id, onClose)
-    return () => unregister(id)
-    // onClose намеренно не в зависимостях — регистрируем один раз на "открытие",
-    // а не на каждый ре-рендер родителя с новым onClose-замыканием.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, id])
 
   // Pointer Capture, а не слушатели на window: без захвата pointerup,
   // "проглоченный" чужим обработчиком (например, Leaflet-карта в вкладке
@@ -86,7 +115,9 @@ export function AppModal({ open, onClose, children, className }: Props) {
     // просто два независимых соседних элемента document.body — внешнее окно
     // "захватывалось" бы вместе с вложенным без прямого клика по нему.
     e.stopPropagation()
-    bringToFront(id)
+    const wasTop = useModalStackStore.getState().stack.at(-1)?.element === boxRef.current
+    bringToFront()
+    if (!wasTop && boxRef.current) focusModal(boxRef.current)
     const target = e.target as HTMLElement
     if (target.closest(NO_DRAG_SELECTOR)) return
     const box = boxRef.current
@@ -123,17 +154,19 @@ export function AppModal({ open, onClose, children, className }: Props) {
 
   if (!open || typeof document === 'undefined') return null
 
-  const idx = Math.max(stack.findIndex((e) => e.id === id), 0)
-  const zIndex = 1200 + idx * 10
+  const zIndex = 1200 + index * 10
   // Каскад для ещё не двинутых окон: без него все свежеоткрытые модалки садятся
   // ровно друг на друга (совпадающие крестики закрытия и т.д.) — по клику
   // непонятно, какое окно реально под курсором.
-  const cascade = idx * 24
+  const cascade = index * 24
 
   return createPortal(
     <div
       ref={boxRef}
       role="dialog"
+      aria-label={label}
+      aria-modal={isTop || undefined}
+      tabIndex={-1}
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
@@ -149,7 +182,7 @@ export function AppModal({ open, onClose, children, className }: Props) {
         // grid — как у прежнего Popup из base-ui: без него дочерний контент
         // (напр. min-w-0 в cabinet-detail-dialog.tsx) не сжимался бы ниже
         // ширины своего содержимого и вылезал бы за рамки окна.
-        'grid w-full max-w-[calc(100%-2rem)] sm:max-w-lg rounded-xl bg-white dark:bg-slate-800 shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden animate-in fade-in-0 zoom-in-95 duration-100',
+        'grid w-full max-w-[calc(100%-2rem)] sm:max-w-lg rounded-xl bg-white dark:bg-slate-800 shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden outline-none animate-in fade-in-0 zoom-in-95 duration-100',
         className
       )}
     >
@@ -160,9 +193,11 @@ export function AppModal({ open, onClose, children, className }: Props) {
           Закрытие родителя закрывает и вложенное окно вместе с собой —
           так и задумано (стандартное поведение), см. modal-stack.ts. */}
       <button
+        type="button"
+        aria-label="Закрыть окно"
         onClick={(e) => { e.stopPropagation(); onClose() }}
         data-no-drag
-        className="absolute top-3 right-3 z-10 w-7 h-7 rounded-lg bg-white/20 hover:bg-white/30 flex items-center justify-center transition-colors text-white cursor-pointer"
+        className="absolute top-3 right-3 z-10 w-7 h-7 rounded-lg bg-slate-800/55 hover:bg-slate-800/80 flex items-center justify-center transition-colors text-white cursor-pointer"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -177,24 +212,51 @@ export function AppModal({ open, onClose, children, className }: Props) {
 // Providers, а не в каждой AppModal, иначе при нескольких открытых окнах
 // они бы взаимно перекрывали друг друга своими собственными оверлеями.
 export function ModalBackdrop() {
-  const count = useModalStackStore((s) => s.stack.length)
+  const active = useModalStackStore((s) => s.stack.length > 0)
   const closeTop = useModalStackStore((s) => s.closeTop)
 
   useEffect(() => {
-    if (count === 0) return
+    if (!active) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeTop()
+    const handleFocus = () => {
+      const modal = useModalStackStore.getState().stack.at(-1)?.element
+      if (modal && !modal.contains(document.activeElement)) focusModal(modal)
     }
-    document.addEventListener('keydown', handler)
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return
+      const modal = useModalStackStore.getState().stack.at(-1)?.element
+      if (!modal) return
+
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeTop()
+      }
+      if (event.key !== 'Tab') return
+
+      const tabbable = Array.from(modal.querySelectorAll<HTMLElement>(TABBABLE_SELECTOR)).filter((element) =>
+        element.tabIndex >= 0 && !element.matches(':disabled') && !element.closest('[inert]') &&
+        element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible'
+      )
+      const first = tabbable[0]
+      const last = tabbable.at(-1)
+      const current = document.activeElement
+      if (!modal.contains(current) || current === modal || current === (event.shiftKey ? first : last) || !first) {
+        event.preventDefault()
+        const target = (event.shiftKey ? last : first) ?? modal
+        target.focus()
+      }
+    }
+    document.addEventListener('focusin', handleFocus)
+    document.addEventListener('keydown', handleKey)
     return () => {
       document.body.style.overflow = prevOverflow
-      document.removeEventListener('keydown', handler)
+      document.removeEventListener('focusin', handleFocus)
+      document.removeEventListener('keydown', handleKey)
     }
-  }, [count, closeTop])
+  }, [active, closeTop])
 
-  if (count === 0 || typeof document === 'undefined') return null
+  if (!active || typeof document === 'undefined') return null
 
   return createPortal(
     <div

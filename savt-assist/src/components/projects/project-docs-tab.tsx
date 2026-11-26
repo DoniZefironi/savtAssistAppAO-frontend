@@ -231,7 +231,7 @@ export function ProjectDocsTab({ projectId, isAdmin }: { projectId: number; isAd
       )}
 
       {deleteTarget && (
-        <AppModal open onClose={() => setDeleteTarget(null)}>
+        <AppModal open onClose={() => setDeleteTarget(null)} label="Удалить документ?">
           <div className="px-6 py-5 min-w-0">
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">Удалить документ?</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300 mb-1 wrap-break-word">

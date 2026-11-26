@@ -114,7 +114,7 @@ export function ServiceRequestsTab({ cabinetId }: { cabinetId: number }) {
         <ServiceDialog request={selectedRequest} onClose={() => setSelectedRequest(null)} />
       )}
       {statusConfirm && (
-        <AppModal open onClose={() => setStatusConfirm(null)}>
+        <AppModal open onClose={() => setStatusConfirm(null)} label="Изменить статус заявки?">
           <div className="px-6 py-5 min-w-0">
             <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100 mb-2">Изменить статус заявки?</h3>
             <p className="text-sm text-slate-600 dark:text-slate-300">

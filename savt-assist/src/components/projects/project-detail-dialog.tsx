@@ -21,7 +21,7 @@ interface Props {
 
 export function ProjectDetailDialog({ projectId, isAdmin, filters, onClose }: Props) {
   return (
-    <AppModal open={projectId !== null} onClose={onClose}>
+    <AppModal open={projectId !== null} onClose={onClose} label={`Проект #${projectId}`}>
       {projectId !== null && <DetailContent projectId={projectId} isAdmin={isAdmin} filters={filters} />}
     </AppModal>
   )

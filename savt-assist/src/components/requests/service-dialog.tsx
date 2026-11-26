@@ -47,7 +47,7 @@ export function ServiceDialog({ request, onClose }: { request: ServiceRequest; o
   })
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={`Заявка #${request.id}`}>
       {/* max-h + внутренний скролл — на низких экранах (320×480) длинный список полей
           не вылезает за пределы вьюпорта, шапка и кнопка сохранения остаются на месте.
           min-w-0 — без него grid-item (Popup — display:grid) не сжимается ниже ширины

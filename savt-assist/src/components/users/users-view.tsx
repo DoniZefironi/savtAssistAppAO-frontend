@@ -420,7 +420,7 @@ function CreateUserModal({ onClose }: { onClose: () => void }) {
   const canSave = phoneValid && passwordValid && fullNameValid && orgValid && !createMut.isPending
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label="Новый пользователь">
       <div className="flex flex-col">
         <DialogHeader
           icon={<UserIcon />}
@@ -492,7 +492,7 @@ function CreateOperatorModal({ onClose }: { onClose: () => void }) {
   const canSave = loginValid && passwordValid && !createMut.isPending
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label="Новый оператор">
       <div className="flex flex-col">
         <DialogHeader icon={<UserIcon />} title="Новый оператор" subtitle="Создание аккаунта оператора" />
         <div className="px-4 sm:px-6 py-4 space-y-4">
@@ -533,7 +533,7 @@ function CreateStaffModal({ onClose }: { onClose: () => void }) {
   const canSave = loginValid && passwordValid && !createMut.isPending
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label="Новый администратор">
       <div className="flex flex-col">
         <DialogHeader
           icon={<UserIcon />}

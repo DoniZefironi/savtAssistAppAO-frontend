@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle } from 'lucide-react'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { AppModal } from '@/components/ui/app-modal'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 
@@ -41,12 +41,12 @@ export function QrDialog({ open, onClose, title, name, fileName, queryKey, load 
   }
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+    <AppModal open={open} onClose={onClose} label={title} className="sm:max-w-sm">
+      <div className="space-y-2 p-4">
+        <div className="pr-9">
+          <h2 className="text-base font-medium">{title}</h2>
           {name && <p className="text-sm text-slate-400">{name}</p>}
-        </DialogHeader>
+        </div>
 
         <div className="flex flex-col items-center gap-4 py-2">
           {isLoading && <Skeleton className="w-56 h-56 rounded-xl" />}
@@ -68,7 +68,7 @@ export function QrDialog({ open, onClose, title, name, fileName, queryKey, load 
           )}
 
           <div className="flex gap-2 w-full">
-            <Button variant="outline" className="flex-1 cursor-pointer" onClick={onClose}>
+            <Button data-modal-autofocus variant="outline" className="flex-1 cursor-pointer" onClick={onClose}>
               Закрыть
             </Button>
             {url && (
@@ -82,8 +82,8 @@ export function QrDialog({ open, onClose, title, name, fileName, queryKey, load 
             )}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </AppModal>
   )
 }
 

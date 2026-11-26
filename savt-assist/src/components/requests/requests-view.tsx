@@ -866,7 +866,7 @@ function AdditionDialog({ request, onClose }: { request: AdditionRequest; onClos
   const isPending = request.status === 'pending'
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={`Заявка на добавление #${request.id}`}>
       {/* min-w-0 — без него grid-item (Popup — display:grid) не сжимается ниже
           ширины контента и вылезает шире модалки, см. cabinet-detail-dialog.tsx */}
       <div className="flex flex-col max-h-[85vh] min-w-0">
@@ -1026,7 +1026,7 @@ function RegistrationRequestDialog({ request, onClose }: { request: Registration
   const isPending = request.status === 'pending'
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={`Заявка на регистрацию #${request.id}`}>
       {/* min-w-0 — без него grid-item (Popup — display:grid) не сжимается ниже
           ширины контента и вылезает шире модалки, см. cabinet-detail-dialog.tsx */}
       <div className="flex flex-col max-h-[85vh] min-w-0">
@@ -1170,7 +1170,7 @@ function PasswordResetRequestDialog({ request, onClose }: { request: PasswordRes
   const isPending = request.status === 'pending' && temporaryPassword === null
 
   return (
-    <AppModal open onClose={() => { if (!approvalInFlight.current) onClose() }}>
+    <AppModal open onClose={() => { if (!approvalInFlight.current) onClose() }} label={`Смена пароля #${request.id}`}>
       <div className="flex flex-col max-h-[85vh] min-w-0">
       <DialogHeader
         icon={<PasswordResetModalIcon />}
@@ -1304,7 +1304,7 @@ function PhoneChangeDialog({ request, onClose }: { request: PhoneChangeRequest; 
   const hasRivals = isPending && request.pending_rivals > 1
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={`Смена номера #${request.id}`}>
       <div className="flex flex-col max-h-[85vh] min-w-0">
       <DialogHeader
         icon={<PhoneChangeModalIcon />}
@@ -1437,7 +1437,7 @@ function DocumentRequestDialog({ request, onClose }: { request: DocumentRequest;
   const isPending = request.status === 'pending'
 
   return (
-    <AppModal open onClose={onClose}>
+    <AppModal open onClose={onClose} label={`Заявка на документ #${request.id}`}>
       {/* min-w-0 — без него grid-item (Popup — display:grid) не сжимается ниже
           ширины контента и вылезает шире модалки, см. cabinet-detail-dialog.tsx */}
       <div className="flex flex-col max-h-[85vh] min-w-0">

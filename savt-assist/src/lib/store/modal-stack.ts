@@ -5,11 +5,13 @@ import { create } from 'zustand'
 interface ModalEntry {
   id: string
   onClose: () => void
+  element: HTMLElement
+  returnFocus: HTMLElement | null
 }
 
 interface ModalStackStore {
   stack: ModalEntry[]
-  register: (id: string, onClose: () => void) => void
+  register: (entry: ModalEntry) => void
   unregister: (id: string) => void
   bringToFront: (id: string) => void
   closeTop: () => void
@@ -24,9 +26,19 @@ interface ModalStackStore {
 // родителя и размонтируется вместе с ним, без какой-либо особой логики здесь.
 export const useModalStackStore = create<ModalStackStore>((set, get) => ({
   stack: [],
-  register: (id, onClose) =>
-    set((s) => (s.stack.some((e) => e.id === id) ? s : { stack: [...s.stack, { id, onClose }] })),
-  unregister: (id) => set((s) => ({ stack: s.stack.filter((e) => e.id !== id) })),
+  register: (entry) =>
+    set((s) => (s.stack.some((e) => e.id === entry.id) ? s : { stack: [...s.stack, entry] })),
+  unregister: (id) => set((s) => {
+    const removed = s.stack.find((entry) => entry.id === id)
+    if (!removed) return s
+    // При размонтировании родительского окна его кнопки тоже исчезнут.
+    // Вложенное окно сможет вернуть фокус тому, кто открыл родителя.
+    return {
+      stack: s.stack.filter((entry) => entry.id !== id).map((entry) =>
+        removed.element.contains(entry.returnFocus) ? { ...entry, returnFocus: removed.returnFocus } : entry
+      ),
+    }
+  }),
   bringToFront: (id) =>
     set((s) => {
       if (s.stack.length === 0 || s.stack[s.stack.length - 1].id === id) return s

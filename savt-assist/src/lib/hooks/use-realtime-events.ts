@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { isAxiosError } from 'axios'
 import { eventsApi } from '@/lib/api/events'
+import { retryAfterSeconds } from '@/lib/api/retry-after'
 
 export interface RealtimeEnvelope<T = unknown> {
   type: string
@@ -10,104 +11,152 @@ export interface RealtimeEnvelope<T = unknown> {
   data: T
 }
 
-// Обёртка над Server-Sent Events канала /operator/events/* (см. README-backend.md,
-// раздел "Realtime (SSE) для операторской панели"). Берёт на себя:
-// - обмен Bearer-токена на одноразовый тикет перед каждым (пере)подключением —
-//   если на выдаче тикета 403 (права отозваны), переподключение прекращается;
-//   EventSource не умеет слать заголовок Authorization, а нативный реконнект
-//   браузера переиспользовал бы уже протухший/использованный тикет из URL, поэтому
-//   на error мы сами закрываем поток и переподключаемся с новым тикетом;
-// - подписку по именам SSE-событий (envelope.type), а не через onmessage —
-//   сервер шлёт именованные события (`event: message.created`), которые
-//   EventSource.onmessage не ловит.
-//
-// path — бэкенд-путь без префикса /backend (например '/operator/events/chats'
-// или `/operator/events/chats/${chatId}`); null/undefined — не подключаться.
-// onReconnect вызывается при восстановлении соединения после разрыва (не при
-// самом первом подключении) — доставка SSE at-most-once, поэтому по факту
-// реконнекта стоит один раз перезапросить актуальные данные через REST.
+export type RealtimeStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'unavailable' | 'forbidden'
+
+const MAX_FAILURES = 5
+const OPEN_TIMEOUT_MS = 30_000
+
+export function subscribeToRealtimeEvents(
+  path: string,
+  eventTypes: string[],
+  onEvent: (envelope: RealtimeEnvelope) => void,
+  onStatus: (status: RealtimeStatus) => void,
+  synchronize?: () => void | Promise<unknown>,
+) {
+  const abort = new AbortController()
+  let source: EventSource | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let failures = 0
+  let retryWhenOnline = false
+
+  function closeStream() {
+    clearTimeout(timer)
+    source?.close()
+    source = undefined
+  }
+
+  function retry(error?: unknown) {
+    closeStream()
+    if (abort.signal.aborted) return
+
+    const response = isAxiosError(error) ? error.response : undefined
+    if (response?.status === 401 || response?.status === 403) {
+      onStatus('forbidden')
+      return
+    }
+
+    failures += 1
+    if (response?.status !== 429 && failures >= MAX_FAILURES) {
+      retryWhenOnline = true
+      onStatus('unavailable')
+      return
+    }
+
+    const delay = response?.status === 429
+      ? retryAfterSeconds(response.headers['retry-after']) * 1000
+      : 3000 * 2 ** Math.min(failures - 1, 3)
+    onStatus('reconnecting')
+    timer = setTimeout(connect, Math.min(delay, 2_147_483_647))
+  }
+
+  async function connect() {
+    try {
+      const { ticket } = await eventsApi.getTicket(abort.signal)
+      if (abort.signal.aborted) return
+
+      const separator = path.includes('?') ? '&' : '?'
+      const stream = new EventSource(`/backend${path}${separator}ticket=${encodeURIComponent(ticket)}`)
+      source = stream
+      let queuedEvents: RealtimeEnvelope[] | null = []
+      timer = setTimeout(() => retry(), OPEN_TIMEOUT_MS)
+
+      stream.onopen = async () => {
+        if (source !== stream) return
+        clearTimeout(timer)
+        try {
+          // Сервер не повторяет пропущенные события. Применяем новые события
+          // после REST-снимка, чтобы ответ не затёр обновления в кэше.
+          await synchronize?.()
+        } catch {
+          if (source === stream) retry()
+          return
+        }
+        if (source !== stream) return
+        failures = 0
+        const events = queuedEvents ?? []
+        queuedEvents = null
+        events.forEach(dispatchEvent)
+        onStatus('connected')
+      }
+
+      function dispatchEvent(envelope: RealtimeEnvelope) {
+        try {
+          onEvent(envelope)
+        } catch { /* Пропускаем некорректные данные события. */ }
+      }
+
+      for (const type of eventTypes) {
+        stream.addEventListener(type, (event: MessageEvent<string>) => {
+          if (source !== stream) return
+          let envelope: RealtimeEnvelope
+          try {
+            envelope = JSON.parse(event.data)
+          } catch {
+            return
+          }
+          if (queuedEvents) queuedEvents.push(envelope)
+          else dispatchEvent(envelope)
+        })
+      }
+
+      stream.onerror = () => { if (source === stream) retry() }
+    } catch (error) {
+      retry(error)
+    }
+  }
+
+  function handleOnline() {
+    if (!retryWhenOnline) return
+    retryWhenOnline = false
+    failures = 0
+    onStatus('reconnecting')
+    void connect()
+  }
+
+  window.addEventListener('online', handleOnline)
+  void connect()
+  return () => {
+    abort.abort()
+    closeStream()
+    window.removeEventListener('online', handleOnline)
+  }
+}
+
 export function useRealtimeEvents(
   path: string | null | undefined,
   eventTypes: string[],
   onEvent: (envelope: RealtimeEnvelope) => void,
-  onReconnect?: () => void
+  synchronize?: () => void | Promise<unknown>,
 ) {
-  const onEventRef = useRef(onEvent)
-  const onReconnectRef = useRef(onReconnect)
-  useEffect(() => {
-    onEventRef.current = onEvent
-    onReconnectRef.current = onReconnect
-  }, [onEvent, onReconnect])
-
+  const [attempt, setAttempt] = useState(0)
+  const [connection, setConnection] = useState<{ path: string; attempt: number; status: RealtimeStatus }>()
   const eventTypesKey = eventTypes.join(',')
+  const dispatch = useEffectEvent(onEvent)
+  const sync = useEffectEvent(() => synchronize?.())
 
   useEffect(() => {
     if (!path) return
+    return subscribeToRealtimeEvents(
+      path,
+      eventTypesKey.split(',').filter(Boolean),
+      (event) => dispatch(event),
+      (status) => setConnection({ path, attempt, status }),
+      () => sync(),
+    )
+  }, [path, eventTypesKey, attempt])
 
-    let es: EventSource | null = null
-    let cancelled = false
-    let retryTimer: ReturnType<typeof setTimeout> | null = null
-    let everConnected = false
-    // Подряд идущие обрывы без единого успешного открытия. EventSource не отдаёт
-    // HTTP-статус в onerror, поэтому отличить «сеть моргнула» от «доступа нет»
-    // (403 на чужой чат / чужие заметки) можно только по тому, что соединение
-    // ни разу не открылось. Без этого постоянный 403 крутил бы вечный цикл
-    // «запрос тикета + попытка стрима» каждые 3 секунды.
-    let failedHandshakes = 0
-    const MAX_FAILED_HANDSHAKES = 5
-
-    async function connect() {
-      if (cancelled) return
-      try {
-        const { ticket } = await eventsApi.getTicket()
-        if (cancelled) return
-
-        const sep = path!.includes('?') ? '&' : '?'
-        es = new EventSource(`/backend${path}${sep}ticket=${encodeURIComponent(ticket)}`)
-
-        es.onopen = () => {
-          if (everConnected) onReconnectRef.current?.()
-          everConnected = true
-          failedHandshakes = 0
-        }
-
-        for (const type of eventTypesKey.split(',')) {
-          if (!type) continue
-          es.addEventListener(type, (e: MessageEvent) => {
-            try {
-              onEventRef.current(JSON.parse(e.data) as RealtimeEnvelope)
-            } catch {}
-          })
-        }
-
-        es.onerror = () => {
-          es?.close()
-          es = null
-          if (cancelled) return
-          // Соединение открывалось раньше — это обычный обрыв, переподключаемся.
-          // Ни разу не открывалось — вероятно 401/403, после нескольких попыток
-          // сдаёмся, чтобы не долбить сервер вечно.
-          if (!everConnected && ++failedHandshakes >= MAX_FAILED_HANDSHAKES) return
-          retryTimer = setTimeout(connect, 3000)
-        }
-      } catch (err) {
-        if (cancelled) return
-        // 403 на выдаче билета — доступ отозван (или нет прав на канал): поток
-        // закрыт насовсем, больше не переподключаемся. 401 обрабатывает apiClient
-        // (обновление токена или переход на вход).
-        if (isAxiosError(err) && err.response?.status === 403) return
-        if (!everConnected && ++failedHandshakes >= MAX_FAILED_HANDSHAKES) return
-        retryTimer = setTimeout(connect, 3000)
-      }
-    }
-
-    connect()
-    return () => {
-      cancelled = true
-      es?.close()
-      if (retryTimer) clearTimeout(retryTimer)
-    }
-    // eventTypesKey — стабильный примитив вместо массива eventTypes, чтобы не
-    // требовать от вызывающего кода мемоизации инлайнового литерала
-  }, [path, eventTypesKey])
+  const status: RealtimeStatus = !path ? 'idle'
+    : connection?.path === path && connection.attempt === attempt ? connection.status
+    : 'connecting'
+  return { status, reconnect: () => setAttempt((current) => current + 1) }
 }
