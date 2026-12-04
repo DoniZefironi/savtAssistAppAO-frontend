@@ -10,6 +10,7 @@ import { formatDate } from '@/lib/warranty'
 import { CabinetDetailDialog } from '@/components/cabinets/cabinet-detail-dialog'
 import { ProjectQrDialog } from './project-qr-dialog'
 import { ProjectDealInfo } from './project-deal-info'
+import { ProjectLoadError } from './project-load-error'
 import type { Project } from '@/types'
 
 interface Props {
@@ -34,7 +35,7 @@ function DetailContent({ projectId, isAdmin, filters }: { projectId: number; isA
   // Фильтры из списка "Проекты ШУ" пробрасываются сюда — если задан has_documents/
   // has_photos/... и т.п., карточка проекта показывает только подходящие шкафы
   // (бэкенд ожидаемо фильтрует cabinets в ответе, см. lib/api/projects.ts)
-  const { data: project, isLoading } = useQuery({
+  const { data: project, isLoading, error, refetch } = useQuery({
     queryKey: ['project', projectId, filters],
     queryFn: () => projectsApi.getOne(projectId, filters),
   })
@@ -45,7 +46,8 @@ function DetailContent({ projectId, isAdmin, filters }: { projectId: number; isA
     enabled: project?.parent_project_id != null,
   })
 
-  if (isLoading || !project) return <DetailSkeleton />
+  if (isLoading) return <DetailSkeleton />
+  if (!project) return <ProjectLoadError error={error} onRetry={() => { void refetch() }} />
 
   const qrProject: Project = {
     id: project.id,

@@ -16,6 +16,7 @@ import { ProjectDocsTab } from './project-docs-tab'
 import { ProjectUsersTab } from './project-users-tab'
 import { QrDialog } from '@/components/ui/qr-dialog'
 import { ProjectDealInfo } from './project-deal-info'
+import { ProjectLoadError } from './project-load-error'
 import { ProjectPhotosTab } from '@/components/cabinets/cabinet-photos-tab'
 import { WarrantyChips, type WarrantyFilter } from '@/components/ui/warranty-chips'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
@@ -111,7 +112,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
   const debouncedSearch = useDebounce(search)
   const sentinelRef = useRef<HTMLDivElement>(null)
 
-  const { data: project, isLoading: projectLoading } = useQuery({
+  const { data: project, isLoading: projectLoading, error: projectError, refetch: refetchProject } = useQuery({
     queryKey: ['project', projectId],
     queryFn: () => projectsApi.getOne(projectId),
   })
@@ -270,7 +271,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
   const allItems = data?.pages.flatMap(p => p.items) ?? []
   const total = data?.pages[0]?.total ?? 0
 
-  if (projectLoading || !project) {
+  if (projectLoading) {
     return (
       <div className="flex flex-col h-full">
         <div className="px-3 sm:px-6 pt-4 sm:pt-6 pb-3 sm:pb-4 border-b border-slate-100 dark:border-slate-700/60 bg-white dark:bg-slate-900">
@@ -280,6 +281,10 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
         </div>
       </div>
     )
+  }
+
+  if (!project) {
+    return <ProjectLoadError error={projectError} onRetry={() => { void refetchProject() }} backHref={backHref} />
   }
 
   const qrProject: Project = {
