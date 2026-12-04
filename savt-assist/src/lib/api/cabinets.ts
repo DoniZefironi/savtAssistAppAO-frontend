@@ -49,6 +49,7 @@ export interface UpdateCabinetDto {
   warranty_ends_at?: string | null
   latitude?: number | null
   longitude?: number | null
+  legacy_qr_url?: string | null
   mqtt_topic?: string | null
   mqtt_host?: string | null
   mqtt_port?: number | null

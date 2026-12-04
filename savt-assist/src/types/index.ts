@@ -51,6 +51,7 @@ export interface Cabinet {
   warranty_ends_at: string | null
   latitude: number | null
   longitude: number | null
+  legacy_qr_url?: string | null
   tags?: { id: number; name: string; scope: string }[]
   project_id?: number | null
   project_name?: string | null

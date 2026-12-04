@@ -1,9 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { isAxiosError } from 'axios'
 import { AlertTriangle, ExternalLink } from 'lucide-react'
 import { AppModal } from '@/components/ui/app-modal'
 import { Button } from '@/components/ui/button'
@@ -13,7 +12,7 @@ import { SimCombobox, simLabel } from '@/components/ui/sim-combobox'
 import { QrDialog } from '@/components/ui/qr-dialog'
 import { WarrantyBadge } from './warranty-badge'
 import { cabinetsApi, UpdateCabinetDto } from '@/lib/api/cabinets'
-import { apiErrorMessage } from '@/lib/api/errors'
+import { apiErrorMessage, apiFieldErrors } from '@/lib/api/errors'
 import { formatDate } from '@/lib/warranty'
 import { cn } from '@/lib/utils'
 import type { Cabinet } from '@/types'
@@ -41,6 +40,7 @@ export function CabinetDetailDialog({ cabinetId, initialMode = 'view', onClose }
     <AppModal open={cabinetId !== null} onClose={onClose} label={`Шкаф управления #${cabinetId}`}>
       {cabinetId !== null && (
         <DetailContent
+          key={cabinetId}
           cabinetId={cabinetId}
           initialMode={initialMode}
         />
@@ -80,7 +80,10 @@ function DetailContent({ cabinetId, initialMode }: {
     setPreviousMode(initialMode)
     if (cabinet) setFields(cabinetToFields(cabinet))
     setMqttPassword('')
-    setEditing(initialMode === 'edit')
+    if (initialMode !== previousMode) {
+      setEditing(initialMode === 'edit')
+      setErrors({})
+    }
   }
 
   const updateMutation = useMutation({
@@ -92,21 +95,26 @@ function DetailContent({ cabinetId, initialMode }: {
       setEditing(false)
     },
     onError: (e) => {
-      if (isAxiosError(e) && e.response?.status === 409) {
-        toast.error('Топик уже привязан к другому ШУ')
-      } else {
-        toast.error(apiErrorMessage(e, 'Не удалось сохранить'))
+      if (apiFieldErrors(e).legacy_qr_url) {
+        setErrors((previous) => ({
+          ...previous,
+          legacy_qr_url: 'Укажите корректную ссылку на папку Google Drive',
+        }))
+        return
       }
+      toast.error(apiErrorMessage(e, 'Не удалось сохранить'))
     },
   })
 
   const handleSave = () => {
-    if (!fields) return
+    if (!fields || !cabinet) return
     const errs = validate(fields)
     if (Object.keys(errs).length > 0) { setErrors(errs); return }
     setErrors({})
     const dto = fieldsToDto(fields)
     if (mqttPassword.trim()) dto.mqtt_password = mqttPassword.trim()
+    const legacyQrUrl = fields.legacy_qr_url.trim() || null
+    if (legacyQrUrl !== (cabinet.legacy_qr_url?.trim() || null)) dto.legacy_qr_url = legacyQrUrl
     updateMutation.mutate(dto)
   }
 
@@ -222,6 +230,18 @@ function DetailContent({ cabinetId, initialMode }: {
             <DetailRow label="Описание" value={fields.description} editing={editing} onChange={set('description')} placeholder="Добавить описание" multiline />
             <DetailRow label="Назначение" value={fields.purpose} editing={editing} onChange={set('purpose')} placeholder="Добавить назначение" />
             <DetailRow label="Комментарий" value={fields.admin_comment} editing={editing} onChange={set('admin_comment')} placeholder="Добавить комментарий" multiline />
+            {isAdmin && editing && (
+              <DetailRow
+                label="Старый QR"
+                hint="Вставьте ссылку на папку Google Drive из старой наклейки"
+                value={fields.legacy_qr_url}
+                editing
+                type="url"
+                disabled={updateMutation.isPending}
+                onChange={set('legacy_qr_url')}
+                error={errors.legacy_qr_url}
+              />
+            )}
             <DateRow label="Гарантия с" value={fields.warranty_start} editing={editing} onChange={(v) => { setFields((p) => p ? { ...p, warranty_start: v } : p); setErrors((prev) => ({ ...prev, warranty_start: undefined })) }} />
             <DateRow label="Гарантия до" value={fields.warranty_end} editing={editing} onChange={(v) => { setFields((p) => p ? { ...p, warranty_end: v } : p); setErrors((prev) => ({ ...prev, warranty_end: undefined })) }} error={errors.warranty_end} />
             <LocationRow
@@ -311,15 +331,29 @@ function QrIcon({ className }: { className?: string }) {
   )
 }
 
-function DetailRow({ label, value, editing, onChange, placeholder, multiline, error }: {
+function DetailRow({ label, value, editing, onChange, placeholder, multiline, type, disabled, hint, error }: {
   label: string
   value: string
   editing: boolean
   onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void
-  placeholder: string
+  placeholder?: string
   multiline?: boolean
+  type?: 'url'
+  disabled?: boolean
+  hint?: string
   error?: string
 }) {
+  const id = useId()
+  const controlProps = {
+    id,
+    value,
+    onChange,
+    placeholder,
+    disabled,
+    'aria-invalid': Boolean(error),
+    'aria-describedby': [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ') || undefined,
+  }
+  const labelClass = 'text-xs text-slate-400 sm:w-28 shrink-0 sm:pt-0.5'
   const isEmpty = !value.trim()
   const fieldClass = cn(
     'w-full text-sm text-slate-700 dark:text-slate-400 bg-transparent border-b outline-none placeholder:text-slate-300 placeholder:italic',
@@ -329,15 +363,16 @@ function DetailRow({ label, value, editing, onChange, placeholder, multiline, er
     // На мобильном лейбл над значением — «Местоположение»/длинные лейблы иначе переносились
     // посреди слова при фикс. ширине колонки
     <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-4 px-4 sm:px-6 py-3">
-      <span className="text-xs text-slate-400 sm:w-28 shrink-0 sm:pt-0.5">{label}</span>
+      {editing ? <label htmlFor={id} className={labelClass}>{label}</label> : <span className={labelClass}>{label}</span>}
       {editing ? (
         <div className="flex-1 min-w-0">
           {multiline ? (
-            <textarea value={value} onChange={onChange} placeholder={placeholder} rows={2} className={cn(fieldClass, 'resize-none py-0')} />
+            <textarea {...controlProps} rows={2} className={cn(fieldClass, 'resize-none py-0')} />
           ) : (
-            <input value={value} onChange={onChange} placeholder={placeholder} className={fieldClass} />
+            <input {...controlProps} type={type} className={fieldClass} />
           )}
-          {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
+          {hint && <p id={`${id}-hint`} className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</p>}
+          {error && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-500">{error}</p>}
         </div>
       ) : (
         <span className={`flex-1 text-sm ${isEmpty ? 'text-slate-300 italic' : 'text-slate-700 dark:text-slate-200 font-medium'}`}>
@@ -417,6 +452,7 @@ interface FormFields {
   description: string
   purpose: string
   admin_comment: string
+  legacy_qr_url: string
   warranty_start: string
   warranty_end: string
   latitude: number | null
@@ -453,6 +489,7 @@ function cabinetToFields(c: Cabinet): FormFields {
     description: c.description ?? '',
     purpose: c.purpose ?? '',
     admin_comment: c.admin_comment ?? '',
+    legacy_qr_url: c.legacy_qr_url ?? '',
     warranty_start: c.warranty_starts_at?.slice(0, 10) ?? '',
     warranty_end: c.warranty_ends_at?.slice(0, 10) ?? '',
     latitude: c.latitude ?? null,
