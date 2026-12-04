@@ -8,10 +8,14 @@ interface Props {
 }
 
 export function WarrantyBadge({ warrantyEndsAt, warrantyStatus: rawStatus }: Props) {
-  const status = (rawStatus as ReturnType<typeof getWarrantyStatus>) ?? getWarrantyStatus(warrantyEndsAt)
-  const days = getWarrantyDaysLeft(warrantyEndsAt)
+  if (rawStatus === 'none') return null
 
+  const status = rawStatus === 'active' || rawStatus === 'expiring_soon' || rawStatus === 'expired'
+    ? rawStatus
+    : getWarrantyStatus(warrantyEndsAt)
   if (!status) return null
+
+  const days = getWarrantyDaysLeft(warrantyEndsAt)
 
   const cfg = {
     active: {
