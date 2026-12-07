@@ -46,9 +46,6 @@ export interface Cabinet {
   admin_comment: string | null
   description: string | null
   purpose: string | null
-  warranty_status: 'active' | 'expiring_soon' | 'expired' | null
-  warranty_starts_at: string | null
-  warranty_ends_at: string | null
   latitude: number | null
   longitude: number | null
   legacy_qr_url?: string | null

@@ -18,7 +18,6 @@ import { QrDialog } from '@/components/ui/qr-dialog'
 import { ProjectDealInfo } from './project-deal-info'
 import { ProjectLoadError } from './project-load-error'
 import { ProjectPhotosTab } from '@/components/cabinets/cabinet-photos-tab'
-import { WarrantyChips, type WarrantyFilter } from '@/components/ui/warranty-chips'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
 import { cabinetsApi } from '@/lib/api/cabinets'
 import { projectsApi } from '@/lib/api/projects'
@@ -45,7 +44,6 @@ const GRID_CLASSES = 'grid grid-cols-1 min-[640px]:grid-cols-2 xl:grid-cols-3 2x
 const SORT_OPTIONS = [
   { label: 'По типу', value: 'type' },
   { label: 'По назначению', value: 'purpose' },
-  { label: 'По гарантии', value: 'warranty_ends_at' },
   { label: 'По дате', value: 'created_at' },
 ] as const
 
@@ -54,14 +52,12 @@ interface CabinetFilters {
   has_photos: boolean
   has_users: boolean
   has_service_requests: boolean
-  warranty_status: WarrantyFilter
 }
 const DEFAULT_FILTERS: CabinetFilters = {
   has_documents: false,
   has_photos: false,
   has_users: false,
   has_service_requests: false,
-  warranty_status: null,
 }
 
 interface Props {
@@ -74,7 +70,7 @@ interface Props {
 // Страница конкретного проекта — открывается по клику на карточку проекта
 // в "Проекты ШУ" (не модалка, см. обсуждение). Список шкафов запрашивается
 // через cabinetsApi.getAll({ project_id }), а не через усечённый cabinets[]
-// из GET /admin/projects/{id} — так карточки полноценные (гарантия, теги
+// из GET /admin/projects/{id} — так карточки полноценные (теги
 // и т.п.) и работают тот же поиск/сортировка/фильтры/пагинация, что и в
 // общем списке ШУ.
 export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Props) {
@@ -214,15 +210,10 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
     (filters.has_documents ? 1 : 0) +
     (filters.has_photos ? 1 : 0) +
     (filters.has_users ? 1 : 0) +
-    (filters.has_service_requests ? 1 : 0) +
-    (filters.warranty_status ? 1 : 0)
+    (filters.has_service_requests ? 1 : 0)
 
-  const toggleBoolFilter = (key: keyof Omit<CabinetFilters, 'warranty_status'>) =>
+  const toggleBoolFilter = (key: keyof CabinetFilters) =>
     setFilters(f => ({ ...f, [key]: !f[key] }))
-  // Сброс по повторному клику делает сам WarrantyChips
-  const setWarranty = (val: WarrantyFilter) =>
-    setFilters(f => ({ ...f, warranty_status: val }))
-
   const {
     data, isLoading, isError, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, refetch,
   } = useInfiniteQuery({
@@ -240,7 +231,6 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
         ...(filters.has_photos ? { has_photos: true } : {}),
         ...(filters.has_users ? { has_users: true } : {}),
         ...(filters.has_service_requests ? { has_service_requests: true } : {}),
-        ...(filters.warranty_status ? { warranty_status: filters.warranty_status } : {}),
       }),
     getNextPageParam: (lastPage) => lastPage.page < lastPage.pages ? lastPage.page + 1 : undefined,
     // Без этого — возврат на экран спустя >30с (глобальный staleTime) после
@@ -369,8 +359,8 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
                 <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                   «Гарантия до» управляет ночной синхронизацией папки проекта на NAS: после
-                  истечения (плюс неделя запаса) папка перестаёт синхронизироваться. Пока поле
-                  пустое, отбор идёт по крайней дате среди гарантий ШУ проекта.
+                  истечения срока и недели запаса ночная синхронизация папки прекращается.
+                  Пока дата не задана, папка участвует в синхронизации.
                 </p>
               </div>
             )}
@@ -491,7 +481,6 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
               {label}
             </button>
           ))}
-          <WarrantyChips value={filters.warranty_status} onToggle={setWarranty} />
           {activeFiltersCount > 0 && (
             <button onClick={() => setFilters(DEFAULT_FILTERS)} className="ml-1 px-3 py-1 rounded-full text-xs font-medium text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 border border-dashed border-slate-300 dark:border-slate-600 hover:border-slate-400 transition-colors cursor-pointer">
               Сбросить ({activeFiltersCount})

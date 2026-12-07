@@ -8,50 +8,14 @@ import { cabinetsApi } from '@/lib/api/cabinets'
 import { cn } from '@/lib/utils'
 import { CabinetDetailDialog } from '@/components/cabinets/cabinet-detail-dialog'
 import type { CabinetGeoItem } from '@/lib/api/cabinets'
-import { formatDate, getWarrantyStatus } from '@/lib/warranty'
 
 interface Props {
   isAdmin: boolean
 }
 
-type MarkerColor = 'red' | 'orange' | 'yellow' | 'green' | 'gray'
-
-const MARKER_COLORS: Record<MarkerColor, string> = {
-  red:    '#EF4444',
-  orange: '#F97316',
-  yellow: '#EAB308',
-  green:  '#22C55E',
-  gray:   '#94A3B8',
-}
-
-// Легенда одновременно служит фильтром: клик по пункту переключает соответствующий
-// параметр GET /admin/cabinets/geo (warranty_status и has_open_requests — независимые
-// фильтры на бэке, можно комбинировать, напр. "истекла" + "есть заявка" разом).
-const WARRANTY_LEGEND: { color: MarkerColor; label: string; value: 'active' | 'expiring_soon' | 'expired' | 'none' }[] = [
-  { color: 'orange', label: 'Гарантия истекает', value: 'expiring_soon' },
-  { color: 'yellow', label: 'Гарантия истекла', value: 'expired' },
-  { color: 'green',  label: 'Всё в порядке', value: 'active' },
-  { color: 'gray',   label: 'Без гарантии', value: 'none' },
-]
-
-const WARRANTY_LABELS: Record<string, string> = {
-  active:        'активна',
-  expiring_soon: 'истекает',
-  expired:       'истекла',
-}
-const WARRANTY_DOT: Record<string, string> = {
-  active:        '#22C55E',
-  expiring_soon: '#F97316',
-  expired:       '#EF4444',
-}
-
-function getMarkerColor(cabinet: CabinetGeoItem): MarkerColor {
-  if (cabinet.has_open_requests) return 'red'
-  const status = cabinet.warranty_status ?? getWarrantyStatus(cabinet.warranty_ends_at ?? null)
-  if (status === 'expiring_soon') return 'orange'
-  if (status === 'expired')       return 'yellow'
-  if (status === 'active')        return 'green'
-  return 'gray'
+const MARKER_COLORS = {
+  openRequest: '#EF4444',
+  default: '#94A3B8',
 }
 
 function createPinIcon(color: string) {
@@ -91,7 +55,6 @@ function PopupContent({
   const map = useMap()
   const name = cabinet.admin_internal_name || cabinet.object_number
   const hasOpen = cabinet.has_open_requests
-  const warrantyStatus = cabinet.warranty_status ?? getWarrantyStatus(cabinet.warranty_ends_at ?? null)
 
   const handleOpen = () => {
     map.closePopup()
@@ -103,19 +66,6 @@ function PopupContent({
       <p style={{ fontWeight: 700, fontSize: 13, marginBottom: 2, lineHeight: 1.3 }}>{name}</p>
       {cabinet.object_number !== name && (
         <p style={{ fontSize: 11, color: '#64748b', marginBottom: 6 }}>{cabinet.object_number}</p>
-      )}
-
-      {warrantyStatus && (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 4 }}>
-          <span style={{
-            width: 8, height: 8, borderRadius: '50%', flexShrink: 0,
-            backgroundColor: WARRANTY_DOT[warrantyStatus] ?? '#94A3B8',
-          }} />
-          <span style={{ fontSize: 11, color: '#475569' }}>
-            Гарантия {WARRANTY_LABELS[warrantyStatus]}
-            {cabinet.warranty_ends_at ? ` · ${formatDate(cabinet.warranty_ends_at)}` : ''}
-          </span>
-        </div>
       )}
 
       {hasOpen && (
@@ -141,13 +91,11 @@ function PopupContent({
 
 export function CabinetsMapInner({ isAdmin }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [warrantyFilter, setWarrantyFilter] = useState<'active' | 'expiring_soon' | 'expired' | 'none' | null>(null)
   const [hasOpenFilter, setHasOpenFilter] = useState(false)
 
   const { data, isLoading } = useQuery({
-    queryKey: ['cabinets-geo', warrantyFilter, hasOpenFilter],
+    queryKey: ['cabinets-geo', hasOpenFilter],
     queryFn: () => cabinetsApi.getCabinetsGeo({
-      warranty_status: warrantyFilter ?? undefined,
       has_open_requests: hasOpenFilter || undefined,
     }),
     refetchInterval: 30_000,
@@ -156,7 +104,6 @@ export function CabinetsMapInner({ isAdmin }: Props) {
 
   const cabinets = data ?? []
   const withGeo  = cabinets.filter(c => c.latitude != null && c.longitude != null)
-  const filtersActive = warrantyFilter !== null || hasOpenFilter
 
   return (
     <>
@@ -203,7 +150,7 @@ export function CabinetsMapInner({ isAdmin }: Props) {
             <Marker
               key={cabinet.id}
               position={[cabinet.latitude!, cabinet.longitude!]}
-              icon={createPinIcon(MARKER_COLORS[getMarkerColor(cabinet)])}
+              icon={createPinIcon(cabinet.has_open_requests ? MARKER_COLORS.openRequest : MARKER_COLORS.default)}
             >
               <Popup>
                 <PopupContent cabinet={cabinet} onOpen={setSelectedId} />
@@ -225,36 +172,15 @@ export function CabinetsMapInner({ isAdmin }: Props) {
           >
             <span
               className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full border border-white/50 shadow-sm shrink-0"
-              style={{ backgroundColor: MARKER_COLORS.red }}
+              style={{ backgroundColor: MARKER_COLORS.openRequest }}
             />
             <span className={cn('text-slate-600 dark:text-slate-300', hasOpenFilter && 'font-semibold text-red-600 dark:text-red-400')}>
               Открытая заявка
             </span>
           </button>
-          {WARRANTY_LEGEND.map(({ color, label, value }) => {
-            const active = warrantyFilter === value
-            return (
-              <button
-                key={color}
-                onClick={() => setWarrantyFilter(v => v === value ? null : value)}
-                className={cn(
-                  'flex items-center gap-1.5 w-full text-left rounded px-1 -mx-1 py-0.5 cursor-pointer transition-colors',
-                  active ? 'bg-slate-100 dark:bg-slate-700/60' : 'hover:bg-slate-100 dark:hover:bg-slate-700/50'
-                )}
-              >
-                <span
-                  className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full border border-white/50 shadow-sm shrink-0"
-                  style={{ backgroundColor: MARKER_COLORS[color] }}
-                />
-                <span className={cn('text-slate-600 dark:text-slate-300', active && 'font-semibold text-slate-800 dark:text-slate-100')}>
-                  {label}
-                </span>
-              </button>
-            )
-          })}
-          {filtersActive && (
+          {hasOpenFilter && (
             <button
-              onClick={() => { setWarrantyFilter(null); setHasOpenFilter(false) }}
+              onClick={() => setHasOpenFilter(false)}
               className="text-[#1B3A72] dark:text-blue-400 hover:underline cursor-pointer pt-0.5"
             >
               Сбросить фильтр

@@ -10,10 +10,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
 import { SimCombobox, simLabel } from '@/components/ui/sim-combobox'
 import { QrDialog } from '@/components/ui/qr-dialog'
-import { WarrantyBadge } from './warranty-badge'
 import { cabinetsApi, UpdateCabinetDto } from '@/lib/api/cabinets'
 import { apiErrorMessage, apiFieldErrors } from '@/lib/api/errors'
-import { formatDate } from '@/lib/warranty'
 import { cn } from '@/lib/utils'
 import type { Cabinet } from '@/types'
 import { LocationPicker } from '@/components/map/location-picker'
@@ -194,7 +192,6 @@ function DetailContent({ cabinetId, initialMode }: {
               </>
             )}
             <div className="mt-2">
-              <WarrantyBadge warrantyEndsAt={fields.warranty_end ? new Date(fields.warranty_end).toISOString() : null} />
             </div>
           </div>
         </div>
@@ -242,8 +239,6 @@ function DetailContent({ cabinetId, initialMode }: {
                 error={errors.legacy_qr_url}
               />
             )}
-            <DateRow label="Гарантия с" value={fields.warranty_start} editing={editing} onChange={(v) => { setFields((p) => p ? { ...p, warranty_start: v } : p); setErrors((prev) => ({ ...prev, warranty_start: undefined })) }} />
-            <DateRow label="Гарантия до" value={fields.warranty_end} editing={editing} onChange={(v) => { setFields((p) => p ? { ...p, warranty_end: v } : p); setErrors((prev) => ({ ...prev, warranty_end: undefined })) }} error={errors.warranty_end} />
             <LocationRow
               lat={fields.latitude}
               lng={fields.longitude}
@@ -383,39 +378,6 @@ function DetailRow({ label, value, editing, onChange, placeholder, multiline, ty
   )
 }
 
-function DateRow({ label, value, editing, onChange, error }: {
-  label: string
-  value: string
-  editing: boolean
-  onChange: (v: string) => void
-  error?: string
-}) {
-  const display = value ? formatDate(new Date(value).toISOString()) : ''
-  return (
-    <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-4 px-4 sm:px-6 py-3">
-      <span className="text-xs text-slate-400 sm:w-28 shrink-0 sm:pt-0.5">{label}</span>
-      {editing ? (
-        <div>
-          <input
-            type="date"
-            value={value}
-            onChange={(e) => onChange(e.target.value)}
-            className={cn(
-              'text-sm text-slate-700 dark:text-slate-400 border rounded-lg px-2 py-0.5 focus:outline-none',
-              error ? 'border-red-400 focus:border-red-500 dark:border-red-500' : 'border-slate-200 focus:border-[#4A8FE7]'
-            )}
-          />
-          {error && <p className="text-xs text-red-500 mt-1">{error}</p>}
-        </div>
-      ) : (
-        <span className={`text-sm ${display ? 'text-slate-700 dark:text-slate-200 font-medium' : 'text-slate-300 italic'}`}>
-          {display || 'Не указана'}
-        </span>
-      )}
-    </div>
-  )
-}
-
 function MqttPasswordRow({ value, editing, onChange }: {
   value: string
   editing: boolean
@@ -453,8 +415,6 @@ interface FormFields {
   purpose: string
   admin_comment: string
   legacy_qr_url: string
-  warranty_start: string
-  warranty_end: string
   latitude: number | null
   longitude: number | null
   mqtt_topic: string
@@ -469,9 +429,6 @@ function validate(f: FormFields): FormErrors {
   const e: FormErrors = {}
   if (!f.object_number.trim()) e.object_number = 'Обязательное поле'
   if (!f.type.trim()) e.type = 'Обязательное поле'
-  if (f.warranty_start && f.warranty_end && new Date(f.warranty_end) < new Date(f.warranty_start)) {
-    e.warranty_end = 'Не может быть раньше даты начала'
-  }
   if (f.mqtt_port.trim()) {
     const port = Number(f.mqtt_port.trim())
     if (!/^\d+$/.test(f.mqtt_port.trim()) || port < 1 || port > 65535) {
@@ -490,8 +447,6 @@ function cabinetToFields(c: Cabinet): FormFields {
     purpose: c.purpose ?? '',
     admin_comment: c.admin_comment ?? '',
     legacy_qr_url: c.legacy_qr_url ?? '',
-    warranty_start: c.warranty_starts_at?.slice(0, 10) ?? '',
-    warranty_end: c.warranty_ends_at?.slice(0, 10) ?? '',
     latitude: c.latitude ?? null,
     longitude: c.longitude ?? null,
     mqtt_topic: c.mqtt_topic ?? '',
@@ -509,8 +464,6 @@ function fieldsToDto(f: FormFields): UpdateCabinetDto {
     description: f.description || null,
     purpose: f.purpose || null,
     admin_comment: f.admin_comment || null,
-    warranty_starts_at: f.warranty_start ? new Date(f.warranty_start).toISOString() : null,
-    warranty_ends_at: f.warranty_end ? new Date(f.warranty_end).toISOString() : null,
     latitude: f.latitude,
     longitude: f.longitude,
     mqtt_topic: f.mqtt_topic || null,

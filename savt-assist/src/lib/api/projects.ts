@@ -3,18 +3,11 @@ import type { Project, ProjectDetail, PaginatedResponse } from '@/types'
 
 // Фильтры по вложенным ШУ: проект попадает в выдачу, если условиям
 // соответствует хотя бы один его шкаф.
-//
-// ВНИМАНИЕ про гарантию: здесь она называется `cabinet_warranty_status`.
-// Раньше параметр звался `warranty_status` и означал именно гарантию шкафов,
-// но теперь `warranty_status` на /admin/projects относится к гарантии САМОГО
-// проекта (см. ProjectOwnFilters) и совпадает с одноимённой колонкой в выдаче.
-// Путать их нельзя — оба валидны, но отбирают разное.
 export interface ProjectCabinetFilters {
   has_documents?: boolean
   has_photos?: boolean
   has_users?: boolean
   has_service_requests?: boolean
-  cabinet_warranty_status?: 'active' | 'expiring_soon' | 'expired' | 'none'
   tag_ids?: number[]
 }
 

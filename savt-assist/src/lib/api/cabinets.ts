@@ -12,9 +12,6 @@ export interface CabinetsParams {
   has_photos?: boolean
   has_users?: boolean
   has_service_requests?: boolean
-  // Все четыре состояния, а не только active/expired: иначе ШУ с истекающей
-  // гарантией не попадал ни в один фильтр (см. README-backend.md, GET /admin/cabinets)
-  warranty_status?: 'active' | 'expiring_soon' | 'expired' | 'none'
   tag_ids?: number[]
   // Шкафы конкретного проекта — используется страницей проекта вместо
   // усечённого cabinets[] из GET /admin/projects/{id}, чтобы переиспользовать
@@ -32,8 +29,6 @@ export interface CreateCabinetDto {
   description?: string | null
   purpose?: string | null
   admin_comment?: string | null
-  warranty_starts_at?: string | null
-  warranty_ends_at?: string | null
   latitude?: number | null
   longitude?: number | null
 }
@@ -45,8 +40,6 @@ export interface UpdateCabinetDto {
   description?: string | null
   purpose?: string | null
   admin_comment?: string | null
-  warranty_starts_at?: string | null
-  warranty_ends_at?: string | null
   latitude?: number | null
   longitude?: number | null
   legacy_qr_url?: string | null
@@ -200,8 +193,6 @@ interface DashboardActivityRaw {
 }
 
 export interface CabinetsGeoParams {
-  // Те же 4 состояния, что и в CabinetsParams.warranty_status
-  warranty_status?: 'active' | 'expiring_soon' | 'expired' | 'none'
   has_open_requests?: boolean
 }
 
@@ -209,8 +200,6 @@ export interface CabinetGeoItem {
   id: number
   object_number: string
   admin_internal_name: string | null
-  warranty_ends_at: string | null
-  warranty_status: 'active' | 'expiring_soon' | 'expired' | null
   latitude: number | null
   longitude: number | null
   has_open_requests: boolean

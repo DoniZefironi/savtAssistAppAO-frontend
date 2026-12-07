@@ -1,6 +1,4 @@
 import { Cabinet } from '@/types'
-import { WarrantyBadge } from './warranty-badge'
-import { formatDate } from '@/lib/warranty'
 import { Button } from '@/components/ui/button'
 
 interface Props {
@@ -60,15 +58,6 @@ export function CabinetCard({ cabinet, isAdmin, view = 'list', onOpen, onEdit, o
         {cabinet.admin_comment && (
           <p className="text-xs text-slate-400 italic truncate">{cabinet.admin_comment}</p>
         )}
-
-        <div className="mt-auto pt-1 flex items-center gap-2 flex-wrap">
-          <WarrantyBadge warrantyEndsAt={cabinet.warranty_ends_at} warrantyStatus={cabinet.warranty_status} />
-          {(cabinet.warranty_starts_at || cabinet.warranty_ends_at) && (
-            <span className="text-xs text-slate-400">
-              {formatDate(cabinet.warranty_starts_at)} — {formatDate(cabinet.warranty_ends_at)}
-            </span>
-          )}
-        </div>
       </div>
     )
   }
@@ -106,15 +95,6 @@ export function CabinetCard({ cabinet, isAdmin, view = 'list', onOpen, onEdit, o
         {cabinet.admin_comment && (
           <p className="text-xs text-slate-400 italic mt-0.5 truncate">{cabinet.admin_comment}</p>
         )}
-
-        <div className="mt-1.5 flex items-center gap-2 flex-wrap">
-          <WarrantyBadge warrantyEndsAt={cabinet.warranty_ends_at} warrantyStatus={cabinet.warranty_status} />
-          {(cabinet.warranty_starts_at || cabinet.warranty_ends_at) && (
-            <span className="text-xs text-slate-400">
-              {formatDate(cabinet.warranty_starts_at)} — {formatDate(cabinet.warranty_ends_at)}
-            </span>
-          )}
-        </div>
       </div>
 
       {isAdmin && (

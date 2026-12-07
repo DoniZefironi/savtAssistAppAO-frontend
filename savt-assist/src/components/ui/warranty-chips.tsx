@@ -17,9 +17,6 @@ const WARRANTY_CHIPS = [
   { value: 'none', label: 'Не задана', icon: MinusCircle, on: 'bg-slate-500 text-white border-slate-500', off: 'hover:border-slate-400 hover:text-slate-600' },
 ] as const
 
-// Одна вёрстка на гарантию проекта и на гарантию шкафов — отличается только то,
-// в какой параметр запроса уезжает значение (warranty_status или
-// cabinet_warranty_status), а это решает вызывающий код.
 export function WarrantyChips({ value, onToggle }: {
   value: WarrantyFilter
   onToggle: (v: WarrantyFilter) => void

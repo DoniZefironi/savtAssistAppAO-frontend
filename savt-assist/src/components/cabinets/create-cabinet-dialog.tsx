@@ -34,8 +34,6 @@ const EMPTY: FormFields = {
   description: '',
   purpose: '',
   admin_comment: '',
-  warranty_starts_at: '',
-  warranty_ends_at: '',
   latitude: null,
   longitude: null,
 }
@@ -48,16 +46,6 @@ function validate(form: FormFields, projectId: number | null, productionNumber: 
   // Если известен номер проекта, номер ШУ не может быть равен ровно ему —
   // это значит, что после префикса ничего не дописали.
   else if (productionNumber && form.object_number === productionNumber) e.object_number = 'Допишите номер после префикса'
-  // Бэкенд требует обе даты гарантии при создании ШУ (POST /admin/cabinets
-  // отклоняет null 422-й ошибкой datetime_type) — в отличие от PATCH при
-  // редактировании, где они необязательны.
-  if (!form.warranty_starts_at) e.warranty_starts_at = 'Обязательное поле'
-  if (!form.warranty_ends_at) e.warranty_ends_at = 'Обязательное поле'
-  if (form.warranty_starts_at && form.warranty_ends_at) {
-    if (new Date(form.warranty_ends_at) < new Date(form.warranty_starts_at)) {
-      e.warranty_ends_at = 'Не может быть раньше даты начала'
-    }
-  }
   return e
 }
 
@@ -104,12 +92,6 @@ export function CreateCabinetDialog({ open, onClose, projectId }: Props) {
       description: form.description || null,
       purpose: form.purpose || null,
       admin_comment: form.admin_comment || null,
-      warranty_starts_at: form.warranty_starts_at
-        ? new Date(form.warranty_starts_at).toISOString()
-        : null,
-      warranty_ends_at: form.warranty_ends_at
-        ? new Date(form.warranty_ends_at).toISOString()
-        : null,
       latitude: form.latitude ?? null,
       longitude: form.longitude ?? null,
     }),
@@ -226,23 +208,6 @@ export function CreateCabinetDialog({ open, onClose, projectId }: Props) {
                 value={form.admin_comment ?? ''}
                 onChange={set('admin_comment')}
                 placeholder="Внутренний комментарий"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <FormField
-                label="Гарантия с *"
-                value={form.warranty_starts_at ?? ''}
-                onChange={set('warranty_starts_at')}
-                type="date"
-                error={errors.warranty_starts_at}
-              />
-              <FormField
-                label="Гарантия до *"
-                value={form.warranty_ends_at ?? ''}
-                onChange={set('warranty_ends_at')}
-                type="date"
-                error={errors.warranty_ends_at}
               />
             </div>
 

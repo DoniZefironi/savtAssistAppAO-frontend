@@ -28,10 +28,6 @@ const PAGE_SIZE = 20
 // Сетка карточек: 1 колонка на самых узких, до 4 на широких мониторах
 const GRID_CLASSES = 'grid grid-cols-1 min-[640px]:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3'
 
-// Список возвращает проекты, поэтому все сортировки — проектные, даже когда
-// фильтр стоит по шкафам. У гарантии это единственное место, где название
-// без уточнения читается двусмысленно (у шкафов проекта своих гарантий много
-// и с разными датами), поэтому подписано явно.
 const PROJECT_SORT_OPTIONS = [
   { label: 'По названию', value: 'name' },
   { label: 'По дате', value: 'created_at' },
@@ -55,7 +51,6 @@ interface CabinetFilters {
   has_photos: boolean
   has_users: boolean
   has_service_requests: boolean
-  warranty_status: WarrantyFilter
 }
 
 const DEFAULT_FILTERS: CabinetFilters = {
@@ -63,7 +58,6 @@ const DEFAULT_FILTERS: CabinetFilters = {
   has_photos: false,
   has_users: false,
   has_service_requests: false,
-  warranty_status: null,
 }
 
 interface ProjectFilters {
@@ -167,8 +161,7 @@ export function CabinetsView({ isAdmin }: Props) {
     (filters.has_documents ? 1 : 0) +
     (filters.has_photos ? 1 : 0) +
     (filters.has_users ? 1 : 0) +
-    (filters.has_service_requests ? 1 : 0) +
-    (filters.warranty_status ? 1 : 0)
+    (filters.has_service_requests ? 1 : 0)
 
   const projectFiltersCount =
     (projectFilters.year ? 1 : 0) +
@@ -184,13 +177,8 @@ export function CabinetsView({ isAdmin }: Props) {
 
   const activeFiltersCount = cabinetFiltersCount + projectFiltersCount
 
-  const toggleBoolFilter = (key: keyof Omit<CabinetFilters, 'warranty_status'>) =>
+  const toggleBoolFilter = (key: keyof CabinetFilters) =>
     setFilters(f => ({ ...f, [key]: !f[key] }))
-
-  // Повторный клик по активному чипу сбрасывает фильтр — это делает сам
-  // WarrantyChips, сюда уже приходит итоговое значение
-  const setWarranty = (val: WarrantyFilter) =>
-    setFilters(f => ({ ...f, warranty_status: val }))
 
   const toggleProjectBoolFilter = (key: 'has_project_documents' | 'has_project_photos' | 'has_project_users' | 'has_contacts') =>
     setProjectFilters(f => ({ ...f, [key]: !f[key] }))
@@ -206,14 +194,11 @@ export function CabinetsView({ isAdmin }: Props) {
     setProjectFilters(DEFAULT_PROJECT_FILTERS)
   }
 
-  // Гарантия шкафов на /admin/projects — это cabinet_warranty_status:
-  // одноимённый warranty_status там относится к гарантии самого проекта.
   const projectCabinetFilters: ProjectCabinetFilters = {
     ...(filters.has_documents ? { has_documents: true } : {}),
     ...(filters.has_photos ? { has_photos: true } : {}),
     ...(filters.has_users ? { has_users: true } : {}),
     ...(filters.has_service_requests ? { has_service_requests: true } : {}),
-    ...(filters.warranty_status ? { cabinet_warranty_status: filters.warranty_status } : {}),
   }
 
   const projectOwnFilters: ProjectOwnFilters = {
@@ -405,7 +390,6 @@ export function CabinetsView({ isAdmin }: Props) {
                   {label}
                 </button>
               ))}
-              <WarrantyChips value={filters.warranty_status} onToggle={setWarranty} />
             </>
           )}
 
