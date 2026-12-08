@@ -23,12 +23,25 @@ export interface PromoSendResult extends BroadcastResult {
   message: PromoMessage
 }
 
-// Ответ reindex — только статус запуска, итоговая статистика (сколько
-// проиндексировано/пропущено) видна лишь в логах api, не в HTTP-ответе
-// (см. README-backend.md, «Рут admin: bot»).
 export interface ReindexResult {
-  status: string
+  status: 'started'
+  job_id: string
   message: string
+}
+
+export type IndexSourceType = 'faq' | 'kb_article' | 'document'
+
+export interface ReindexJob {
+  job_id: string
+  status: 'running' | 'succeeded' | 'completed_with_errors' | 'failed'
+  finished_at: string | null
+  stats: Record<IndexSourceType | 'skipped' | 'failed', number> | null
+}
+
+export interface SourceIndexStatus {
+  status: 'running' | 'ready' | 'partial' | 'failed' | 'empty' | 'excluded' | 'unknown'
+  index_model: string
+  chunk_count: number
 }
 
 export interface PruneResult {
@@ -93,6 +106,12 @@ export const botApi = {
         ...(params.project_id != null ? { project_id: params.project_id } : {}),
       },
     }).then(r => r.data),
+
+  getReindexJob: (jobId: string, signal?: AbortSignal): Promise<ReindexJob> =>
+    apiClient.get(`/admin/bot/reindex/${encodeURIComponent(jobId)}`, { signal, timeout: 10_000 }).then(r => r.data),
+
+  getIndexStatus: (type: IndexSourceType, id: number, signal?: AbortSignal): Promise<SourceIndexStatus> =>
+    apiClient.get(`/admin/bot/index-status/${type}/${id}`, { signal, timeout: 10_000 }).then(r => r.data),
 
   // Чистит embeddings-сироты (источник — FAQ/статья КБ/документ — уже удалён).
   prune: (): Promise<PruneResult> =>

@@ -8,6 +8,7 @@ import { AlertTriangle, FolderTree, FolderUp } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { kbApi } from '@/lib/api/kb'
 import { apiErrorMessage } from '@/lib/api/errors'
+import { trackIndexStatus } from '@/lib/index-status'
 import type { KbArticleDetail, KbArticleList, KbAttachment, KbCategory, Tag } from '@/lib/api/kb'
 import { AppModal } from '@/components/ui/app-modal'
 import { Button } from '@/components/ui/button'
@@ -735,7 +736,12 @@ function ArticleModal({ article, categories, defaultCategoryId, onClose, isReadO
       await kbApi.updateArticleTags(saved.id, selectedTags.map(t => t.id))
       return saved
     },
-    onSuccess: () => { invalidate(); toast.success(isEdit ? 'Статья обновлена' : 'Статья создана'); onClose() },
+    onSuccess: (saved) => {
+      invalidate()
+      toast.success(isEdit ? 'Статья обновлена' : 'Статья создана')
+      void trackIndexStatus(qc, 'kb_article', saved.id, saved.title)
+      onClose()
+    },
     onError: () => toast.error('Не удалось сохранить'),
   })
 
@@ -884,7 +890,11 @@ function AttachmentsTab({ article }: { article: KbArticleDetail }) {
 
   const uploadMut = useMutation({
     mutationFn: (file: File) => kbApi.uploadAttachment(article.id, file),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['kb-article', article.id] }); toast.success('Файл добавлен') },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['kb-article', article.id] })
+      toast.success('Файл добавлен')
+      void trackIndexStatus(qc, 'kb_article', article.id, article.title)
+    },
     onError: () => toast.error('Ошибка загрузки'),
   })
 
@@ -896,7 +906,10 @@ function AttachmentsTab({ article }: { article: KbArticleDetail }) {
     upload: (file) => kbApi.uploadAttachment(article.id, file),
     onDone: ({ uploaded, skipped, failed }) => {
       qc.invalidateQueries({ queryKey: ['kb-article', article.id] })
-      if (uploaded > 0) toast.success(`Загружено файлов: ${uploaded}`)
+      if (uploaded > 0) {
+        toast.success(`Загружено файлов: ${uploaded}`)
+        void trackIndexStatus(qc, 'kb_article', article.id, article.title)
+      }
       if (skipped > 0) toast.error(`Пропущено (недопустимый формат): ${skipped}`)
       if (failed > 0) toast.error(`Не удалось загрузить: ${failed}`)
     },
@@ -908,6 +921,7 @@ function AttachmentsTab({ article }: { article: KbArticleDetail }) {
       qc.invalidateQueries({ queryKey: ['kb-article', article.id] })
       qc.invalidateQueries({ queryKey: ['kb-articles'] })
       toast.success('Файл удалён')
+      void trackIndexStatus(qc, 'kb_article', article.id, article.title)
       setDeleteTarget(null)
     },
     onError: () => toast.error('Ошибка удаления'),

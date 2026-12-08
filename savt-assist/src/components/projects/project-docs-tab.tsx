@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
 import { mediaApi } from '@/lib/api/media'
 import { apiErrorMessage } from '@/lib/api/errors'
+import { trackIndexStatus } from '@/lib/index-status'
 import type { CabinetDocument } from '@/lib/api/media'
 import { kbApi, type Tag } from '@/lib/api/kb'
 import { useFolderUpload } from '@/lib/hooks/use-folder-upload'
@@ -38,9 +39,10 @@ export function ProjectDocsTab({ projectId, isAdmin }: { projectId: number; isAd
 
   const uploadMut = useMutation({
     mutationFn: () => mediaApi.uploadProjectDocument(projectId, pending!.file, pending!.title || undefined, pending!.requiresApproval, pending!.isInternal, upload.start()),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['project-docs', projectId] })
       toast.success('Документ загружен')
+      void trackIndexStatus(qc, 'document', saved.id, saved.title)
       setPending(null)
     },
     onError: (e) => {
@@ -61,7 +63,10 @@ export function ProjectDocsTab({ projectId, isAdmin }: { projectId: number; isAd
 
   const folderUpload = useFolderUpload({
     validate: validateAdminDocFile,
-    upload: (file) => mediaApi.uploadProjectDocument(projectId, file, file.name.replace(/\.[^.]+$/, ''), false),
+    upload: async (file) => {
+      const saved = await mediaApi.uploadProjectDocument(projectId, file, file.name.replace(/\.[^.]+$/, ''), false)
+      void trackIndexStatus(qc, 'document', saved.id, saved.title)
+    },
     onDone: ({ uploaded, skipped, failed }) => {
       qc.invalidateQueries({ queryKey: ['project-docs', projectId] })
       if (uploaded > 0) toast.success(`Загружено файлов: ${uploaded}`)
@@ -292,9 +297,10 @@ function DocRow({ doc, projectId, allTags, isAdmin, onOpen, onDownload, onDelete
   // см. README-backend.md, «Файл положили в папку напрямую».
   const accessMut = useMutation({
     mutationFn: () => mediaApi.updateDocument(doc.id, { requires_approval: accessRequiresApproval, is_internal: accessIsInternal }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['project-docs', projectId] })
       toast.success('Доступ обновлён')
+      void trackIndexStatus(qc, 'document', saved.id, saved.title)
       setEditingAccess(false)
     },
     onError: () => toast.error('Ошибка при обновлении доступа'),

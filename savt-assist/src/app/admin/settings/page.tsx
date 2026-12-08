@@ -3,11 +3,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { isAxiosError } from 'axios'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { botApi } from '@/lib/api/bot'
-import type { PromoMessage } from '@/lib/api/bot'
+import type { PromoMessage, ReindexJob } from '@/lib/api/bot'
 import { apiErrorMessage } from '@/lib/api/errors'
+import { INDEX_POLL_MS } from '@/lib/index-status'
 import { Button } from '@/components/ui/button'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
 import { PillButton } from '@/components/ui/pill-button'
@@ -738,14 +740,39 @@ const SCOPE_OPTIONS: { value: ReindexScope; label: string }[] = [
   { value: 'document', label: 'Документы проекта' },
 ]
 
+const REINDEX_STATUS: Record<ReindexJob['status'], string> = {
+  running: 'Переиндексация выполняется',
+  succeeded: 'Переиндексация завершена',
+  completed_with_errors: 'Переиндексация завершена с ошибками',
+  failed: 'Переиндексация прервана из-за ошибки',
+}
+
 function BotMaintenanceSection() {
   const [force, setForce] = useState(false)
   const [scope, setScope] = useState<ReindexScope>('all')
   const [projectId, setProjectId] = useState<number | null>(null)
+  const [jobId, setJobId] = useState<string | null>(null)
+  const job = useQuery({
+    queryKey: ['bot-reindex', jobId],
+    queryFn: ({ signal }) => botApi.getReindexJob(jobId!, signal),
+    enabled: jobId !== null,
+    refetchInterval: (query) => query.state.status === 'success' && query.state.data?.status === 'running'
+      ? INDEX_POLL_MS : false,
+    refetchIntervalInBackground: true,
+  })
+  const jobMissing = isAxiosError(job.error) && job.error.response?.status === 404
+  const jobActive = jobId !== null && !jobMissing && (!job.data || job.data.status === 'running')
+  const stats = job.data?.stats
 
   const reindexMut = useMutation({
     mutationFn: () => botApi.reindex({ force, scope, project_id: scope === 'document' ? projectId : null }),
-    onSuccess: (res) => toast.success(res.message || 'Индексация запущена в фоне'),
+    onSuccess: (res) => {
+      if (!res.job_id) {
+        toast.warning('Сервер не вернул номер задачи индексации')
+        return
+      }
+      setJobId(res.job_id)
+    },
     onError: (e) => toast.error(apiErrorMessage(e, 'Не удалось запустить индексацию')),
   })
 
@@ -775,12 +802,12 @@ function BotMaintenanceSection() {
             </div>
             <Button
               onClick={() => reindexMut.mutate()}
-              disabled={reindexMut.isPending}
+              disabled={reindexMut.isPending || jobActive}
               className="bg-[#1B3A72] hover:bg-[#1B3A72]/90 cursor-pointer dark:text-white shrink-0"
             >
               {reindexMut.isPending
                 ? <><SpinnerIcon className="w-4 h-4 mr-2 animate-spin" />Запуск...</>
-                : 'Переиндексировать'
+                : jobActive ? 'Задача запущена' : 'Переиндексировать'
               }
             </Button>
           </div>
@@ -813,6 +840,26 @@ function BotMaintenanceSection() {
               Полная переиндексация всего (медленно) — иначе только записи без эмбеддингов
             </span>
           </label>
+
+          {jobId && (
+            <div className="mt-3 space-y-1 rounded-lg bg-slate-50 p-3 text-xs text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+              <p role="status" className="font-medium">
+                {job.isError
+                  ? apiErrorMessage(job.error, 'Не удалось получить статус переиндексации')
+                  : job.data ? REINDEX_STATUS[job.data.status] : 'Получаем статус задачи…'}
+              </p>
+              {stats && (
+                <p>
+                  Обработано: {stats.faq + stats.kb_article + stats.document} · пропущено: {stats.skipped} · ошибок: {stats.failed}
+                </p>
+              )}
+              {job.isError && !jobMissing && (
+                <Button size="xs" variant="outline" disabled={job.isFetching} onClick={() => void job.refetch()}>
+                  Проверить снова
+                </Button>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="pt-4 border-t border-slate-100 dark:border-slate-700/60 lg:pt-0 lg:border-t-0 lg:border-l lg:pl-8">

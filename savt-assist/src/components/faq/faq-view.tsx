@@ -7,6 +7,7 @@ import { AlertTriangle, FolderTree } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { faqApi } from '@/lib/api/faq'
 import { apiErrorMessage } from '@/lib/api/errors'
+import { trackIndexStatus } from '@/lib/index-status'
 import type { FaqCategory, FaqEntry } from '@/lib/api/faq'
 import { AppModal } from '@/components/ui/app-modal'
 import { Button } from '@/components/ui/button'
@@ -644,9 +645,10 @@ function EntryModal({ entry, categories, defaultCategoryId, onClose, isReadOnly 
       }
       return faqApi.createEntry({ question, answer, category_id: categoryId })
     },
-    onSuccess: () => {
+    onSuccess: (saved) => {
       qc.invalidateQueries({ queryKey: ['faq-entries'] })
       toast.success(isEdit ? 'Вопрос обновлён' : 'Вопрос создан')
+      void trackIndexStatus(qc, 'faq', saved.id, saved.question)
       onClose()
     },
     onError: () => toast.error('Не удалось сохранить'),
