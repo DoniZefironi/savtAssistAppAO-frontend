@@ -1,12 +1,14 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import { useQuery } from '@tanstack/react-query'
 import { cabinetsApi } from '@/lib/api/cabinets'
-import { cn } from '@/lib/utils'
 import { CabinetDetailDialog } from '@/components/cabinets/cabinet-detail-dialog'
+import { AppModal } from '@/components/ui/app-modal'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import type { CabinetGeoItem } from '@/lib/api/cabinets'
 
 interface Props {
@@ -91,109 +93,163 @@ function PopupContent({
 
 export function CabinetsMapInner({ isAdmin }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
-  const [hasOpenFilter, setHasOpenFilter] = useState(false)
+  const [showMissing, setShowMissing] = useState(false)
+  const [search, setSearch] = useState('')
+  const [requests, setRequests] = useState('all')
 
-  const { data, isLoading } = useQuery({
-    queryKey: ['cabinets-geo', hasOpenFilter],
-    queryFn: () => cabinetsApi.getCabinetsGeo({
-      has_open_requests: hasOpenFilter || undefined,
-    }),
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['cabinets-geo'],
+    queryFn: () => cabinetsApi.getCabinetsGeo(),
     refetchInterval: 30_000,
     staleTime: 20_000,
   })
 
-  const cabinets = data ?? []
-  const withGeo  = cabinets.filter(c => c.latitude != null && c.longitude != null)
+  const query = search.trim().toLowerCase()
+  const { withGeo, withoutGeo } = useMemo(() => {
+    const withGeo: CabinetGeoItem[] = []
+    const withoutGeo: CabinetGeoItem[] = []
+    for (const cabinet of data ?? []) {
+      if (requests !== 'all' && cabinet.has_open_requests !== (requests === 'open')) continue
+      if (query && !cabinet.object_number.toLowerCase().includes(query) &&
+          !cabinet.admin_internal_name?.toLowerCase().includes(query)) continue
+      const group = cabinet.latitude != null && cabinet.longitude != null ? withGeo : withoutGeo
+      group.push(cabinet)
+    }
+    return { withGeo, withoutGeo }
+  }, [data, query, requests])
+  const total = withGeo.length + withoutGeo.length
 
   return (
     <>
-      {/* isolate запирает z-index слоёв Leaflet (400–1000) внутри карты, иначе она перекрывает мобильный сайдбар (z-50) */}
-      <div className="relative isolate w-full h-full">
-        {isLoading && (
-          <div className="absolute inset-0 z-[1001] bg-white/70 dark:bg-slate-800/70 rounded-xl flex items-center justify-center">
-            <span className="text-xs text-slate-400">Загрузка...</span>
-          </div>
-        )}
-
-        {withGeo.length === 0 && !isLoading && (
-          <div className="absolute inset-0 z-[1001] flex flex-col items-center justify-center gap-2 text-slate-500 pointer-events-none">
-            <MapPinOffIcon className="w-7 h-7" />
-            <p className="text-xs bg-white/80 dark:bg-slate-800/80 px-3 py-1.5 rounded-lg shadow">
-              Нет ШУ с указанным местоположением
-            </p>
-          </div>
-        )}
-
-        <MapContainer
-          center={[53.9, 27.5]}
-          zoom={7}
-          // Без ограничений карту можно утащить за полюса (там тайлов физически
-          // нет — пустота) или по долготе в соседнюю "копию мира" (тайлы честно
-          // повторяются по кругу, а маркеры ШУ — нет, они привязаны к одной
-          // точке). Границы — реальный предел проекции Меркатора по широте
-          // (±85°, дальше её просто не существует) и один оборот по долготе.
-          // Viscosity=1 — жёсткий предел, а не пружинка: сразу не пускает
-          // утащить дальше, а не откатывает уже после того, как утащили.
-          maxBounds={[[-85, -180], [85, 180]]}
-          maxBoundsViscosity={1.0}
-          minZoom={2}
-          style={{ width: '100%', height: '100%', borderRadius: '0.75rem' }}
-          scrollWheelZoom
-          attributionControl={false}
-        >
-          <TileLayer
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+      <div className="flex h-full min-h-0 flex-col gap-2">
+        <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <Input
+            type="search"
+            aria-label="Поиск ШУ на карте"
+            placeholder="Номер или название ШУ"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
           />
-          <FitBounds cabinets={withGeo} />
-          {withGeo.map(cabinet => (
-            <Marker
-              key={cabinet.id}
-              position={[cabinet.latitude!, cabinet.longitude!]}
-              icon={createPinIcon(cabinet.has_open_requests ? MARKER_COLORS.openRequest : MARKER_COLORS.default)}
-            >
-              <Popup>
-                <PopupContent cabinet={cabinet} onOpen={setSelectedId} />
-              </Popup>
-            </Marker>
-          ))}
-        </MapContainer>
-
-        {/* Легенда — она же фильтр: клик по пункту переключает соответствующий
-            параметр GET /admin/cabinets/geo. pointer-events-auto (родитель — none,
-            чтобы не перехватывать клики по карте под собой). */}
-        <div className="absolute bottom-2 left-2 sm:bottom-3 sm:left-3 z-[1000] bg-white/90 dark:bg-slate-800/90 rounded-lg px-2 py-1.5 sm:px-2.5 sm:py-2 shadow text-[10px] sm:text-xs space-y-0.5 sm:space-y-1 pointer-events-auto">
-          <button
-            onClick={() => setHasOpenFilter(v => !v)}
-            className={cn(
-              'flex items-center gap-1.5 w-full text-left rounded px-1 -mx-1 py-0.5 cursor-pointer transition-colors',
-              hasOpenFilter ? 'bg-red-50 dark:bg-red-900/20' : 'hover:bg-slate-100 dark:hover:bg-slate-700/50'
-            )}
+          <select
+            aria-label="Открытые заявки"
+            value={requests}
+            onChange={(event) => setRequests(event.target.value)}
+            className="h-8 min-w-0 rounded-lg border border-input bg-background px-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-[#4A8FE7]"
           >
-            <span
-              className="w-2 h-2 sm:w-2.5 sm:h-2.5 rounded-full border border-white/50 shadow-sm shrink-0"
-              style={{ backgroundColor: MARKER_COLORS.openRequest }}
+            <option value="all">Все ШУ</option>
+            <option value="open">С открытыми заявками</option>
+            <option value="without">Без открытых заявок</option>
+          </select>
+        </div>
+        {/* isolate запирает z-index слоёв Leaflet (400–1000) внутри карты, иначе она перекрывает мобильный сайдбар (z-50) */}
+        <div className="relative isolate min-h-0 flex-1">
+          {isLoading && (
+            <div className="absolute inset-0 z-[1001] bg-white/70 dark:bg-slate-800/70 rounded-xl flex items-center justify-center">
+              <span className="text-xs text-slate-400">Загрузка...</span>
+            </div>
+          )}
+
+          {isError && !data && (
+            <div className="absolute inset-0 z-[1001] flex flex-col items-center justify-center gap-2 rounded-xl bg-background/90 text-sm text-foreground">
+              <p role="alert">Не удалось загрузить ШУ</p>
+              <Button variant="outline" onClick={() => void refetch()}>Повторить</Button>
+            </div>
+          )}
+
+          {data && withGeo.length === 0 && (
+            <div className="absolute inset-0 z-[1001] flex flex-col items-center justify-center gap-2 text-slate-500 pointer-events-none">
+              <MapPinOffIcon className="w-7 h-7" />
+              <p className="text-xs bg-white/80 dark:bg-slate-800/80 px-3 py-1.5 rounded-lg shadow">
+                {total === 0 && (query || requests !== 'all')
+                  ? 'По выбранным условиям ничего не найдено'
+                  : 'Нет ШУ с указанным местоположением'}
+              </p>
+            </div>
+          )}
+
+          <MapContainer
+            center={[53.9, 27.5]}
+            zoom={7}
+            // Без ограничений карту можно утащить за полюса (там тайлов физически
+            // нет — пустота) или по долготе в соседнюю "копию мира" (тайлы честно
+            // повторяются по кругу, а маркеры ШУ — нет, они привязаны к одной
+            // точке). Границы — реальный предел проекции Меркатора по широте
+            // (±85°, дальше её просто не существует) и один оборот по долготе.
+            // Viscosity=1 — жёсткий предел, а не пружинка: сразу не пускает
+            // утащить дальше, а не откатывает уже после того, как утащили.
+            maxBounds={[[-85, -180], [85, 180]]}
+            maxBoundsViscosity={1.0}
+            minZoom={2}
+            style={{ width: '100%', height: '100%', borderRadius: '0.75rem' }}
+            scrollWheelZoom
+            attributionControl={false}
+          >
+            <TileLayer
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             />
-            <span className={cn('text-slate-600 dark:text-slate-300', hasOpenFilter && 'font-semibold text-red-600 dark:text-red-400')}>
+            <FitBounds cabinets={withGeo} />
+            {withGeo.map(cabinet => (
+              <Marker
+                key={cabinet.id}
+                position={[cabinet.latitude!, cabinet.longitude!]}
+                icon={createPinIcon(cabinet.has_open_requests ? MARKER_COLORS.openRequest : MARKER_COLORS.default)}
+              >
+                <Popup>
+                  <PopupContent cabinet={cabinet} onOpen={setSelectedId} />
+                </Popup>
+              </Marker>
+            ))}
+          </MapContainer>
+
+          {withGeo.some((cabinet) => cabinet.has_open_requests) && (
+            <div className="pointer-events-none absolute bottom-2 left-2 z-[1000] flex items-center gap-1.5 rounded-lg bg-white/90 px-2 py-1.5 text-xs text-slate-600 shadow dark:bg-slate-800/90 dark:text-slate-300">
+              <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: MARKER_COLORS.openRequest }} />
               Открытая заявка
-            </span>
-          </button>
-          {hasOpenFilter && (
+            </div>
+          )}
+        </div>
+        <div className="flex min-h-6 shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+          {data && <span role="status">{withGeo.length} из {total} ШУ на карте</span>}
+          {withoutGeo.length > 0 && (
             <button
-              onClick={() => setHasOpenFilter(false)}
-              className="text-[#1B3A72] dark:text-blue-400 hover:underline cursor-pointer pt-0.5"
+              type="button"
+              onClick={() => setShowMissing(true)}
+              className="cursor-pointer rounded-sm text-[#1B3A72] underline underline-offset-2 dark:text-blue-300"
             >
-              Сбросить фильтр
+              {withoutGeo.length} ШУ без координат
             </button>
           )}
         </div>
-
-        {cabinets.length > 0 && (
-          <div className="absolute top-2 right-2 sm:top-3 sm:right-3 z-[1000] bg-white/90 dark:bg-slate-800/90 rounded-lg px-2 py-1 sm:px-2.5 sm:py-1.5 shadow text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 pointer-events-none">
-            {withGeo.length} из {cabinets.length} ШУ на карте
-          </div>
-        )}
       </div>
+
+      <AppModal open={showMissing} label="ШУ без координат" onClose={() => setShowMissing(false)}>
+        <section className="flex max-h-[75vh] min-w-0 flex-col">
+          <header className="shrink-0 border-b border-slate-200 px-4 py-4 pr-14 dark:border-slate-700">
+            <h2 className="font-semibold text-foreground">ШУ без координат</h2>
+          </header>
+          {withoutGeo.length > 0 ? (
+            <ul className="min-h-0 overflow-y-auto p-2">
+              {withoutGeo.map((cabinet) => (
+                <li key={cabinet.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(cabinet.id)}
+                    className="w-full cursor-pointer rounded-lg px-2 py-2 text-left text-sm text-foreground hover:bg-muted"
+                  >
+                    <span className="block break-words font-medium">{cabinet.admin_internal_name || cabinet.object_number}</span>
+                    {cabinet.admin_internal_name && cabinet.admin_internal_name !== cabinet.object_number && (
+                      <span className="block text-xs text-muted-foreground">{cabinet.object_number}</span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="p-4 text-sm text-muted-foreground">Нет ШУ без координат</p>
+          )}
+        </section>
+      </AppModal>
 
       <CabinetDetailDialog
         cabinetId={selectedId}

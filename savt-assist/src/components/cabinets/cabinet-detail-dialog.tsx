@@ -88,6 +88,7 @@ function DetailContent({ cabinetId, initialMode }: {
     mutationFn: (dto: UpdateCabinetDto) => cabinetsApi.update(cabinetId, dto),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['cabinets'] })
+      qc.invalidateQueries({ queryKey: ['cabinets-geo'] })
       qc.invalidateQueries({ queryKey: ['cabinet', cabinetId] })
       toast.success('Изменения сохранены')
       setEditing(false)
