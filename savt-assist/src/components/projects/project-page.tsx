@@ -80,7 +80,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
   const [parentId, setParentId] = useState<number | null>(null)
   // Гарантия — единственное из карточки, что задаёт админ: в CRM такого поля нет.
   // Формат input[type=date] — YYYY-MM-DD, в API уходит ISO.
-  const [warrantyFrom, setWarrantyFrom] = useState('')
+  const [warrantyFromDraft, setWarrantyFromDraft] = useState<string>()
   const [warrantyTo, setWarrantyTo] = useState('')
   const [warrantyError, setWarrantyError] = useState<string | undefined>()
   const [showQr, setShowQr] = useState(false)
@@ -113,12 +113,18 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
     queryFn: () => projectsApi.getOne(projectId),
   })
 
+  const warrantyFrom = warrantyFromDraft ?? (
+    project?.warranty_starts_at
+      ? toDateInput(project.warranty_starts_at)
+      : formatDate(project?.shipment_actual_at).split('.').reverse().join('-')
+  )
+
   const [previousProject, setPreviousProject] = useState<typeof project>()
   if (project !== previousProject) {
     setPreviousProject(project)
     if (project) {
       setParentId(project.parent_project_id)
-      setWarrantyFrom(toDateInput(project.warranty_starts_at))
+      if (project.id !== previousProject?.id) setWarrantyFromDraft(undefined)
       setWarrantyTo(toDateInput(project.warranty_ends_at))
     }
   }
@@ -137,9 +143,10 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
       warranty_starts_at: warrantyFrom ? new Date(warrantyFrom).toISOString() : null,
       warranty_ends_at: warrantyTo ? new Date(warrantyTo).toISOString() : null,
     }),
-    onSuccess: () => {
+    onSuccess: (savedProject) => {
+      qc.setQueryData(['project', projectId], savedProject)
       qc.invalidateQueries({ queryKey: ['projects'] })
-      qc.invalidateQueries({ queryKey: ['project', projectId] })
+      setWarrantyFromDraft(undefined)
       toast.success('Проект сохранён')
       setEditing(false)
     },
@@ -169,9 +176,9 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
   const handleCancelSettings = () => {
     if (project) {
       setParentId(project.parent_project_id)
-      setWarrantyFrom(toDateInput(project.warranty_starts_at))
       setWarrantyTo(toDateInput(project.warranty_ends_at))
     }
+    setWarrantyFromDraft(undefined)
     setWarrantyError(undefined)
     setEditing(false)
   }
@@ -338,7 +345,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
                     <input
                       type="date"
                       value={warrantyFrom}
-                      onChange={(e) => { setWarrantyFrom(e.target.value); setWarrantyError(undefined) }}
+                      onChange={(e) => { setWarrantyFromDraft(e.target.value); setWarrantyError(undefined) }}
                       className="w-full px-3 py-2 text-sm border rounded-lg bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 focus:outline-none border-slate-200 dark:border-slate-600 focus:border-[#4A8FE7]"
                     />
                   </div>
