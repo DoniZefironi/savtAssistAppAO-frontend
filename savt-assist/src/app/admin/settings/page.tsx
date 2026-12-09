@@ -792,6 +792,7 @@ function BotMaintenanceSection() {
       iconBg="from-slate-500 to-slate-700"
       title="Обслуживание базы бота"
       subtitle="Восстановление индекса после бэкапа или ручных правок в БД"
+      className="overflow-visible"
     >
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 lg:gap-8">
         <div>
@@ -886,15 +887,16 @@ function BotMaintenanceSection() {
   )
 }
 
-function Card({ icon, iconBg, title, subtitle, children }: {
+function Card({ icon, iconBg, title, subtitle, children, className }: {
   icon: React.ReactNode
   iconBg: string
   title: string
   subtitle: string
   children: React.ReactNode
+  className?: string
 }) {
   return (
-    <div className="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-xs">
+    <div className={cn('bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-xs', className)}>
       <div className="flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-4 border-b border-slate-100 dark:border-slate-700/60">
         <div className={cn('w-10 h-10 rounded-xl bg-linear-to-br flex items-center justify-center shrink-0', iconBg)}>
           {icon}
