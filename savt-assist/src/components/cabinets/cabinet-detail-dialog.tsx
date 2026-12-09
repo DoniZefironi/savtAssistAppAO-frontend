@@ -86,10 +86,10 @@ function DetailContent({ cabinetId, initialMode }: {
 
   const updateMutation = useMutation({
     mutationFn: (dto: UpdateCabinetDto) => cabinetsApi.update(cabinetId, dto),
-    onSuccess: () => {
+    onSuccess: (savedCabinet) => {
+      qc.setQueryData(['cabinet', cabinetId], savedCabinet)
       qc.invalidateQueries({ queryKey: ['cabinets'] })
       qc.invalidateQueries({ queryKey: ['cabinets-geo'] })
-      qc.invalidateQueries({ queryKey: ['cabinet', cabinetId] })
       toast.success('Изменения сохранены')
       setEditing(false)
     },
@@ -228,12 +228,13 @@ function DetailContent({ cabinetId, initialMode }: {
             <DetailRow label="Описание" value={fields.description} editing={editing} onChange={set('description')} placeholder="Добавить описание" multiline />
             <DetailRow label="Назначение" value={fields.purpose} editing={editing} onChange={set('purpose')} placeholder="Добавить назначение" />
             <DetailRow label="Комментарий" value={fields.admin_comment} editing={editing} onChange={set('admin_comment')} placeholder="Добавить комментарий" multiline />
-            {isAdmin && editing && (
+            {isAdmin && (
               <DetailRow
                 label="Старый QR"
+                placeholder="Ссылка не привязана"
                 hint="Вставьте ссылку на папку Google Drive из старой наклейки"
                 value={fields.legacy_qr_url}
-                editing
+                editing={editing}
                 type="url"
                 disabled={updateMutation.isPending}
                 onChange={set('legacy_qr_url')}
@@ -371,7 +372,7 @@ function DetailRow({ label, value, editing, onChange, placeholder, multiline, ty
           {error && <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-500">{error}</p>}
         </div>
       ) : (
-        <span className={`flex-1 text-sm ${isEmpty ? 'text-slate-300 italic' : 'text-slate-700 dark:text-slate-200 font-medium'}`}>
+        <span className={cn('flex-1 text-sm', type === 'url' && 'break-all', isEmpty ? 'text-slate-300 italic' : 'text-slate-700 dark:text-slate-200 font-medium')}>
           {isEmpty ? placeholder : value}
         </span>
       )}
