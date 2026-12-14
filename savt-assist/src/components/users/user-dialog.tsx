@@ -13,6 +13,8 @@ import { useAuthStore } from '@/lib/store/auth'
 import { cn, isSuperadminRole } from '@/lib/utils'
 import { AppModal } from '@/components/ui/app-modal'
 import { Button } from '@/components/ui/button'
+import { ProjectCombobox } from '@/components/ui/project-combobox'
+import { CabinetCombobox } from '@/components/ui/cabinet-combobox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ProjectDetailDialog } from '@/components/projects/project-detail-dialog'
 import { CabinetDetailDialog } from '@/components/cabinets/cabinet-detail-dialog'
@@ -33,6 +35,9 @@ export function UserDialog({ userId, role, onClose }: { userId: number; role: st
   const [deleteStep, setDeleteStep] = useState(false)
   const [selectedProjectId, setSelectedProjectId] = useState<number | null>(null)
   const [selectedCabinetId, setSelectedCabinetId] = useState<number | null>(null)
+  const [grantKind, setGrantKind] = useState<'project' | 'cabinet' | null>(null)
+  const [grantId, setGrantId] = useState<number | null>(null)
+  const [grantError, setGrantError] = useState<string | null>(null)
   const [revoke, setRevoke] = useState<RevokeTarget | null>(null)
   const [revokeError, setRevokeError] = useState<string | null>(null)
 
@@ -97,6 +102,31 @@ export function UserDialog({ userId, role, onClose }: { userId: number; role: st
   // Отзыв доступа — только админу (оператору ручки отдают 403) и только у
   // обычного пользователя: у сотрудников проектов/ШУ нет.
   const canRevoke = !isReadOnly && !isStaffAdmin
+
+  const canGrant = role === 'user' && (
+    currentUser?.role === 'admin' || isSuperadminRole(currentUser?.role ?? '')
+  )
+
+  const selectGrant = (kind: typeof grantKind) => {
+    setGrantKind(kind)
+    setGrantId(null)
+    setGrantError(null)
+  }
+
+  const grantMut = useMutation({
+    mutationFn: ({ kind, id }: { kind: 'project' | 'cabinet'; id: number }) =>
+      kind === 'project' ? projectsApi.addUser(id, userId) : cabinetsApi.linkUser(id, userId),
+    onSuccess: (_, { kind }) => {
+      invalidate()
+      qc.invalidateQueries({ queryKey: ['project-users'] })
+      qc.invalidateQueries({ queryKey: ['cabinet-users'] })
+      qc.invalidateQueries({ queryKey: ['projects'] })
+      qc.invalidateQueries({ queryKey: ['cabinets'] })
+      toast.success(kind === 'project' ? 'Проект добавлен' : 'ШУ добавлен')
+      selectGrant(null)
+    },
+    onError: (e) => setGrantError(apiErrorMessage(e, 'Не удалось добавить доступ')),
+  })
 
   const openRevoke = (target: RevokeTarget) => { setRevokeError(null); setRevoke(target) }
 
@@ -201,6 +231,41 @@ export function UserDialog({ userId, role, onClose }: { userId: number; role: st
           </div>
 
           <div className="overflow-y-auto flex-1">
+            {canGrant && (
+              <div className="space-y-2 border-b border-slate-100 px-4 py-3 dark:border-slate-700 sm:px-6">
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" variant="outline" aria-pressed={grantKind === 'project'}
+                    disabled={grantMut.isPending}
+                    onClick={() => selectGrant(grantKind === 'project' ? null : 'project')}>
+                    Добавить проект
+                  </Button>
+                  <Button size="sm" variant="outline" aria-pressed={grantKind === 'cabinet'}
+                    disabled={grantMut.isPending}
+                    onClick={() => selectGrant(grantKind === 'cabinet' ? null : 'cabinet')}>
+                    Добавить ШУ
+                  </Button>
+                </div>
+                {grantKind && (
+                  <div className="space-y-2">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {grantKind === 'project' ? 'Пользователь получит доступ к проекту и его шкафам.' : 'Пользователь получит доступ к выбранному шкафу.'}
+                    </p>
+                    <div className="flex flex-wrap items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        {grantKind === 'project'
+                          ? <ProjectCombobox value={grantId} onChange={(id) => { setGrantId(id); setGrantError(null) }} />
+                          : <CabinetCombobox value={grantId} onChange={(id) => { setGrantId(id); setGrantError(null) }} />}
+                      </div>
+                      <Button disabled={grantId === null || grantMut.isPending}
+                        onClick={() => { if (grantId !== null) grantMut.mutate({ kind: grantKind, id: grantId }) }}>
+                        {grantMut.isPending ? 'Добавляем…' : 'Добавить'}
+                      </Button>
+                    </div>
+                    {grantError && <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">{grantError}</p>}
+                  </div>
+                )}
+              </div>
+            )}
             <div className="divide-y divide-slate-50 dark:divide-slate-700/50">
               {user.phone && <DRow label="Телефон (логин)" value={user.phone} />}
               {user.contact_phone && <DRow label="Телефон для связи" value={user.contact_phone} />}
@@ -254,7 +319,7 @@ export function UserDialog({ userId, role, onClose }: { userId: number; role: st
             {(user.cabinets?.length ?? 0) > 0 && (
               <div className="px-4 sm:px-6 py-3 border-t border-slate-100 dark:border-slate-700">
                 <p className="text-xs text-slate-400 mb-2">
-                  Отдельно добавленные ШУ ({user.cabinets!.length}) — добавлены по QR самого шкафа, не через проект
+                  Отдельно добавленные ШУ ({user.cabinets!.length})
                 </p>
                 <div className="space-y-1.5">
                   {user.cabinets!.map(c => {

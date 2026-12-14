@@ -91,6 +91,10 @@ export const cabinetsApi = {
     return data
   },
 
+  linkUser: async (cabinetId: number, userId: number): Promise<void> => {
+    await apiClient.post(`/admin/cabinets/${cabinetId}/users/${userId}`)
+  },
+
   // Отвязать пользователя от ШУ, который он добавил напрямую по QR (только
   // админ). reason обязателен (1-1000 символов), нужен только для аудита —
   // пользователю не показывается. 404 — ШУ нет либо прямой привязки уже нет;

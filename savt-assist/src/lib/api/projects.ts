@@ -129,6 +129,10 @@ export const projectsApi = {
     return data
   },
 
+  addUser: async (id: number, userId: number): Promise<void> => {
+    await apiClient.post(`/admin/projects/${id}/users/${userId}`)
+  },
+
   getUsers: async (id: number): Promise<ProjectUser[]> => {
     const { data } = await apiClient.get(`/admin/projects/${id}/users`)
     return data
