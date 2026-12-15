@@ -447,7 +447,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
         )}
         </>}
 
-        <div className={cn('sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-slate-100 bg-white dark:border-slate-700/60 dark:bg-slate-900', !headerCollapsed && 'mb-3')}>
+        <div className={cn('sticky top-0 z-10 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-slate-100 bg-white dark:border-slate-700/60 dark:bg-slate-900', !headerCollapsed && 'mb-3')}>
           {([
             { key: 'cabinets', label: 'Шкафы' },
             { key: 'documents', label: 'Документы проекта' },
@@ -458,7 +458,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
               key={key}
               onClick={() => setPageTab(key)}
               className={cn(
-                'shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer',
+                'shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 transition-colors cursor-pointer',
                 pageTab === key ? 'border-[#1B3A72] text-[#1B3A72] dark:text-blue-400' : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
               )}
             >
