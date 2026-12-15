@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { isAxiosError } from 'axios'
-import { ChevronDown } from 'lucide-react'
+import { Activity, ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { botApi } from '@/lib/api/bot'
 import type { PromoMessage, ReindexJob } from '@/lib/api/bot'
@@ -12,6 +12,7 @@ import { apiErrorMessage } from '@/lib/api/errors'
 import { INDEX_POLL_MS } from '@/lib/index-status'
 import { Button } from '@/components/ui/button'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
+import { IntegrationDiagnostics } from '@/components/settings/integration-diagnostics'
 import { PillButton } from '@/components/ui/pill-button'
 import { confirmDialog } from '@/lib/store/confirm'
 import { SpinnerIcon, PlusIcon } from '@/components/ui/icons'
@@ -33,6 +34,14 @@ export default function AdminSettingsPage() {
           </div>
           <div className="lg:col-span-2">
             <BotMaintenanceSection />
+          </div>
+          <div className="lg:col-span-2">
+            <Card icon={<Activity className="h-5 w-5 text-white" />}
+              iconBg="from-[#4A8FE7] to-[#1B3A72]"
+              title="Диагностика интеграций"
+              subtitle="Сверка сделок Bitrix и поступление телеметрии ШУ">
+              <IntegrationDiagnostics />
+            </Card>
           </div>
           <PromoSection />
           <PromoScheduleSection />
