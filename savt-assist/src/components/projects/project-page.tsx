@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useId, useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -17,6 +17,7 @@ import { ProjectUsersTab } from './project-users-tab'
 import { QrDialog } from '@/components/ui/qr-dialog'
 import { ProjectDealInfo } from './project-deal-info'
 import { ProjectLoadError } from './project-load-error'
+import { MAX_PROJECT_HEADER_PERCENT, ProjectHeaderSplitter } from './project-header-splitter'
 import { ProjectPhotosTab } from '@/components/cabinets/cabinet-photos-tab'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
 import { cabinetsApi } from '@/lib/api/cabinets'
@@ -101,6 +102,11 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
   // Отдельный ключ от общего списка ШУ (cabinets-view.tsx, 'view-mode-cabinets') —
   // можно держать колонки в общем списке и строки внутри проекта, или наоборот.
   const [view, setView] = usePersistentState<'list' | 'grid'>('view-mode-project-cabinets', 'list')
+  const [headerCollapsed, setHeaderCollapsed] = usePersistentState('project-header-collapsed', false)
+  const [headerHeight, setHeaderHeight] = usePersistentState<number | null>('project-header-height', null)
+  const pageRef = useRef<HTMLDivElement>(null)
+  const headerRef = useRef<HTMLDivElement>(null)
+  const headerId = useId()
   const [openCabinetId, setOpenCabinetId] = useState<number | null>(null)
   const [openCabinetMode, setOpenCabinetMode] = useState<'view' | 'edit'>('view')
   const [deleteCabinetConfirm, setDeleteCabinetConfirm] = useState<{ id: number; name: string } | null>(null)
@@ -309,9 +315,15 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
   }
 
   return (
-    <div className="flex flex-col h-full">
-      <div className="px-3 sm:px-6 pt-4 sm:pt-6 pb-3 sm:pb-4 border-b border-slate-100 dark:border-slate-700/60 bg-white dark:bg-slate-900">
+    <div ref={pageRef} className="flex h-full min-h-0 flex-col">
+      <div
+        ref={headerRef}
+        id={headerId}
+        style={{ maxHeight: `${MAX_PROJECT_HEADER_PERCENT}%`, height: headerCollapsed ? undefined : headerHeight ?? undefined }}
+        className={cn('shrink-0 overflow-y-auto px-3 sm:px-6 bg-white dark:bg-slate-900', !headerCollapsed && 'pt-4 sm:pt-6 pb-3 sm:pb-4')}
+      >
         <div className="max-w-425 mx-auto">
+        {!headerCollapsed && <>
         <button
           onClick={() => router.push(backHref)}
           className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-[#1B3A72] dark:hover:text-blue-400 transition-colors cursor-pointer mb-3"
@@ -433,8 +445,9 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
             </button>
           </div>
         )}
+        </>}
 
-        <div className="flex gap-1 mb-3 border-b border-slate-100 dark:border-slate-700/60">
+        <div className={cn('sticky top-0 z-10 flex gap-1 overflow-x-auto border-b border-slate-100 bg-white dark:border-slate-700/60 dark:bg-slate-900', !headerCollapsed && 'mb-3')}>
           {([
             { key: 'cabinets', label: 'Шкафы' },
             { key: 'documents', label: 'Документы проекта' },
@@ -445,7 +458,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
               key={key}
               onClick={() => setPageTab(key)}
               className={cn(
-                'px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer',
+                'shrink-0 whitespace-nowrap px-3 py-2 text-sm font-medium border-b-2 -mb-px transition-colors cursor-pointer',
                 pageTab === key ? 'border-[#1B3A72] text-[#1B3A72] dark:text-blue-400' : 'border-transparent text-slate-400 hover:text-slate-600 dark:hover:text-slate-300'
               )}
             >
@@ -454,7 +467,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
           ))}
         </div>
 
-        {pageTab === 'cabinets' && (
+        {!headerCollapsed && pageTab === 'cabinets' && (
         <>
         <div className="flex items-center gap-2 mb-3">
           <ViewModeToggle view={view} onViewChange={setView} filtersOpen={filtersOpen} onToggleFilters={() => setFiltersOpen(v => !v)} />
@@ -511,7 +524,16 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
         </div>
       </div>
 
-      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto scroll-smooth px-3 sm:px-6 py-3 sm:py-4 bg-slate-50 dark:bg-slate-900">
+      <ProjectHeaderSplitter
+        panelId={headerId}
+        panelRef={headerRef}
+        pageRef={pageRef}
+        collapsed={headerCollapsed}
+        onResize={setHeaderHeight}
+        onToggle={() => setHeaderCollapsed(value => !value)}
+      />
+
+      <div ref={scrollContainerRef} className="min-h-0 flex-1 overflow-y-auto scroll-smooth px-3 sm:px-6 py-3 sm:py-4 bg-slate-50 dark:bg-slate-900">
         <div className="max-w-425 mx-auto">
         {pageTab === 'documents' && <ProjectDocsTab projectId={projectId} isAdmin={isAdmin} />}
         {pageTab === 'users' && <ProjectUsersTab projectId={projectId} projectName={project.name} isAdmin={isAdmin} />}
