@@ -1,8 +1,9 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 
 interface Options {
+  enabled?: boolean
   hasNextPage: boolean | undefined
   isFetchingNextPage: boolean
   // Последняя попытка fetchNextPage() упала с ошибкой (429 и т.п.) — не
@@ -34,7 +35,7 @@ interface Options {
 // страница долбится заново без всякой задержки — сам себя такой цикл
 // остановить не может, даже когда причина первой ошибки давно прошла.
 //
-// Здесь observer создаётся ровно один раз (пустой список зависимостей), а
+// Здесь observer создаётся на время показа сентинела, а
 // актуальные hasNextPage/isFetchingNextPage/isFetchNextPageError колбэк
 // читает через рефы — значит по-настоящему срабатывает только на реальные
 // пересечения (скролл, изменение размеров контента), а не на каждый чих
@@ -44,7 +45,7 @@ interface Options {
 // видимую область целиком).
 export function useInfiniteScrollSentinel(
   sentinelRef: React.RefObject<HTMLElement | null>,
-  { hasNextPage, isFetchingNextPage, isFetchNextPageError = false, fetchNextPage, data, rootMargin = '200px' }: Options,
+  { enabled = true, hasNextPage, isFetchingNextPage, isFetchNextPageError = false, fetchNextPage, data, rootMargin = '200px' }: Options,
   containerRef?: React.RefObject<HTMLElement | null>
 ) {
   const hasNextPageRef = useRef(hasNextPage)
@@ -52,6 +53,7 @@ export function useInfiniteScrollSentinel(
   const isFetchNextPageErrorRef = useRef(isFetchNextPageError)
   const fetchNextPageRef = useRef(fetchNextPage)
   const isIntersectingRef = useRef(false)
+  const observerRef = useRef<IntersectionObserver | null>(null)
 
   useEffect(() => {
     hasNextPageRef.current = hasNextPage
@@ -60,31 +62,44 @@ export function useInfiniteScrollSentinel(
     fetchNextPageRef.current = fetchNextPage
   })
 
-  const maybeFetch = () => {
+  const maybeFetch = useCallback(() => {
     if (!hasNextPageRef.current || isFetchingNextPageRef.current || isFetchNextPageErrorRef.current) return
     fetchNextPageRef.current()
-  }
+  }, [])
 
   useEffect(() => {
     const el = sentinelRef.current
-    if (!el) return
+    if (!enabled || !el || typeof IntersectionObserver === 'undefined') return
+    let active = true
     const observer = new IntersectionObserver(
       ([entry]) => {
+        if (!active) return
         isIntersectingRef.current = entry.isIntersecting
         if (entry.isIntersecting) maybeFetch()
       },
       { root: containerRef?.current ?? null, rootMargin }
     )
+    observerRef.current = observer
     observer.observe(el)
-    return () => observer.disconnect()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+    return () => {
+      active = false
+      isIntersectingRef.current = false
+      observerRef.current = null
+      observer.disconnect()
+    }
+  }, [enabled, sentinelRef, containerRef, rootMargin, maybeFetch])
 
   // На ошибке data не меняется (react-query оставляет предыдущее успешное
   // значение) — этот эффект просто не перезапустится, и цикл не сможет
-  // самоподдерживаться.
+  // самоподдерживаться. После успеха даём observer заново измерить сентинел:
+  // к этому моменту новая страница могла вытолкнуть его из видимой области.
   useEffect(() => {
-    if (data === undefined) return
-    if (isIntersectingRef.current) maybeFetch()
-  }, [data])
+    if (!enabled || data === undefined || !isIntersectingRef.current) return
+    const el = sentinelRef.current
+    const observer = observerRef.current
+    if (!el || !observer) return
+    observer.takeRecords()
+    observer.unobserve(el)
+    observer.observe(el)
+  }, [enabled, data, sentinelRef])
 }

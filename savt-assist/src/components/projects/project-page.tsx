@@ -107,6 +107,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
 
   const debouncedSearch = useDebounce(search)
   const sentinelRef = useRef<HTMLDivElement>(null)
+  const scrollContainerRef = useRef<HTMLDivElement>(null)
 
   const { data: project, isLoading: projectLoading, error: projectError, refetch: refetchProject } = useQuery({
     queryKey: ['project', projectId],
@@ -247,7 +248,16 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
     refetchOnMount: false,
   })
 
-  useInfiniteScrollSentinel(sentinelRef, { data, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage })
+  const loadMoreCabinets = () => fetchNextPage({ cancelRefetch: false })
+
+  useInfiniteScrollSentinel(sentinelRef, {
+    enabled: !projectLoading && !!project && pageTab === 'cabinets',
+    data,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    fetchNextPage: loadMoreCabinets,
+  }, scrollContainerRef)
 
   const deleteCabinetMutation = useMutation({
     mutationFn: (id: number) => cabinetsApi.delete(id),
@@ -501,7 +511,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto scroll-smooth px-3 sm:px-6 py-3 sm:py-4 bg-slate-50 dark:bg-slate-900">
+      <div ref={scrollContainerRef} className="flex-1 overflow-y-auto scroll-smooth px-3 sm:px-6 py-3 sm:py-4 bg-slate-50 dark:bg-slate-900">
         <div className="max-w-425 mx-auto">
         {pageTab === 'documents' && <ProjectDocsTab projectId={projectId} isAdmin={isAdmin} />}
         {pageTab === 'users' && <ProjectUsersTab projectId={projectId} projectName={project.name} isAdmin={isAdmin} />}
@@ -515,7 +525,7 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
           </div>
         )}
 
-        {isError && (
+        {isError && !data && (
           <div className="flex flex-col items-center justify-center h-48 gap-3">
             <p className="text-slate-400">Не удалось загрузить список</p>
             <Button variant="outline" onClick={() => refetch()} className="cursor-pointer">Повторить</Button>
@@ -557,10 +567,12 @@ export function ProjectPage({ projectId, isAdmin, backHref, startEditing }: Prop
           </div>
         )}
 
-        {isFetchNextPageError && (
+        {hasNextPage && !isFetchingNextPage && (
           <div className="flex flex-col items-center justify-center gap-2 py-4">
-            <p className="text-sm text-slate-400">Не удалось подгрузить ещё</p>
-            <button onClick={() => fetchNextPage()} className="text-sm text-[#1B3A72] hover:underline cursor-pointer">Повторить</button>
+            {isFetchNextPageError && <p className="text-sm text-slate-400">Не удалось подгрузить ШУ</p>}
+            <Button variant="outline" onClick={loadMoreCabinets} className="cursor-pointer">
+              {isFetchNextPageError ? 'Повторить' : 'Загрузить ещё ШУ'}
+            </Button>
           </div>
         )}
 
