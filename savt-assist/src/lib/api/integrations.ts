@@ -21,6 +21,13 @@ export interface BitrixDealCheck {
   project_id: number | null
 }
 
+export interface BitrixDealSearchResult {
+  deal_id: string
+  title: string | null
+  production_number: string | null
+  company_name: string | null
+}
+
 interface MqttDiagnostic {
   status: 'not_configured' | 'no_data' | 'stale' | 'recent'
   last_register_at: string | null
@@ -31,6 +38,14 @@ interface MqttDiagnostic {
 export const integrationsApi = {
   async bitrix(): Promise<BitrixIntegration> {
     return (await apiClient.get('/admin/integrations/bitrix')).data
+  },
+
+  async searchDeals(query: string, signal?: AbortSignal): Promise<BitrixDealSearchResult[]> {
+    const { data } = await apiClient.get<BitrixDealSearchResult[]>('/admin/integrations/bitrix/deals', {
+      params: { q: query },
+      signal,
+    })
+    return data
   },
 
   async checkDeal(id: string): Promise<BitrixDealCheck> {

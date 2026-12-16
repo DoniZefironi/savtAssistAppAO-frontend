@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { CabinetCombobox, cabinetLabel } from '@/components/ui/cabinet-combobox'
 import { RegisterMapTable } from './register-map-table'
 import { TelemetryLiveBoard } from './telemetry-live-board'
+import { MqttDiagnostics } from './mqtt-diagnostics'
 
 // Стандартная карта регистров, общая для всех ШУ — просмотр доступен
 // оператору, правка только админу (см. README-backend.md, «Рут admin:
@@ -192,7 +193,10 @@ export function RegisterDefinitionsView() {
           <div className="overflow-hidden min-h-0">
             <div className="border-t border-slate-100 dark:border-slate-700/60 px-3 sm:px-6 py-4 min-h-64 max-h-[45vh] overflow-y-auto">
               {rawFeedCabinetId != null ? (
-                <TelemetryLiveBoard cabinetId={rawFeedCabinetId} allowToggle={false} initialIncludeUnnamed compact />
+                <>
+                  {isAdmin && telemetryOpen && <MqttDiagnostics cabinetId={rawFeedCabinetId} />}
+                  <TelemetryLiveBoard cabinetId={rawFeedCabinetId} allowToggle={false} initialIncludeUnnamed compact />
+                </>
               ) : (
                 <p className="text-xs text-slate-300 dark:text-slate-600 italic text-center py-8">Выберите ШУ выше</p>
               )}

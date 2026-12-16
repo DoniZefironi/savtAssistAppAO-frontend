@@ -12,7 +12,7 @@ import { apiErrorMessage } from '@/lib/api/errors'
 import { INDEX_POLL_MS } from '@/lib/index-status'
 import { Button } from '@/components/ui/button'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
-import { IntegrationDiagnostics } from '@/components/settings/integration-diagnostics'
+import { BitrixDiagnostics } from '@/components/settings/bitrix-diagnostics'
 import { PillButton } from '@/components/ui/pill-button'
 import { confirmDialog } from '@/lib/store/confirm'
 import { SpinnerIcon, PlusIcon } from '@/components/ui/icons'
@@ -38,9 +38,9 @@ export default function AdminSettingsPage() {
           <div className="lg:col-span-2">
             <Card icon={<Activity className="h-5 w-5 text-white" />}
               iconBg="from-[#4A8FE7] to-[#1B3A72]"
-              title="Диагностика интеграций"
-              subtitle="Сверка сделок Bitrix и поступление телеметрии ШУ">
-              <IntegrationDiagnostics />
+              title="Bitrix24"
+              subtitle="Сверка сделок и загрузка проектов">
+              <BitrixDiagnostics />
             </Card>
           </div>
           <PromoSection />
