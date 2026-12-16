@@ -14,7 +14,8 @@ export function panelHome(role?: string) {
 export function canOpenPanelPage(pathname: string, role?: string) {
   const panel = panelForRole(role)
   if (!panel || (pathname !== panel && !pathname.startsWith(`${panel}/`))) return false
-  if (pathname === '/admin/audit-logs' || pathname.startsWith('/admin/audit-logs/')) {
+  const superadminPages = ['/admin/audit-logs', '/admin/system']
+  if (superadminPages.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
     return isSuperadminRole(role)
   }
   return true

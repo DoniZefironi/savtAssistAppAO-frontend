@@ -6,6 +6,7 @@ import { cn, isSuperadminRole } from '@/lib/utils'
 import { useAuthStore } from '@/lib/store/auth'
 import { usePersistentState } from '@/lib/hooks/use-persistent-state'
 import Image from 'next/image'
+import { Activity } from 'lucide-react'
 
 export function AdminSidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolean; onMobileClose: () => void }) {
   const [collapsed, setCollapsed] = usePersistentState('sidebar-collapsed', false)
@@ -29,7 +30,10 @@ export function AdminSidebar({ mobileOpen, onMobileClose }: { mobileOpen: boolea
     { href: `${base}/faq`, label: 'ЧаВо', icon: QuestionIcon },
     { href: `${base}/register-definitions`, label: 'Карта регистров', icon: CpuChipIcon },
     ...(!isOperator ? [{ href: `${base}/settings`, label: 'Настройки', icon: SettingsIcon }] : []),
-    ...(isSuperadmin ? [{ href: `${base}/audit-logs`, label: 'Журнал действий', icon: ScrollTextIcon }] : []),
+    ...(isSuperadmin ? [
+      { href: `${base}/system`, label: 'Мониторинг', icon: Activity },
+      { href: `${base}/audit-logs`, label: 'Журнал действий', icon: ScrollTextIcon },
+    ] : []),
   ]
 
   return (

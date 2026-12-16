@@ -1,8 +1,10 @@
 'use client'
 
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { apiClient } from '@/lib/api/client'
+import { MetricChart, type HistoryPoint } from './metric-chart'
 
 const serviceNames = {
   nginx: 'Nginx',
@@ -64,6 +66,18 @@ interface SystemStatus {
   } | null
 }
 
+const periods = [1, 6, 24] as const
+type Period = typeof periods[number]
+
+interface SystemHistory {
+  points: HistoryPoint[]
+  bin_seconds: number
+  requests_observed: number | null
+  request_seconds: number
+}
+
+const panelClass = 'rounded-xl border border-slate-200 bg-white p-4 dark:border-slate-700 dark:bg-slate-800'
+
 const numberFormat = new Intl.NumberFormat('ru', { maximumFractionDigits: 2 })
 const dateFormat = new Intl.DateTimeFormat('ru', {
   dateStyle: 'short',
@@ -85,6 +99,16 @@ function Metric({ label, value }: { label: string; value: string }) {
 }
 
 export function SystemMonitor({ userId }: { userId: number }) {
+  const [hours, setHours] = useState<Period>(1)
+  const historyQuery = useQuery({
+    queryKey: ['admin-system-history', userId, hours],
+    queryFn: async ({ signal }) =>
+      (await apiClient.get<SystemHistory>('/admin/system/history', { signal, params: { hours } })).data,
+    refetchInterval: 30_000,
+    gcTime: 0,
+    retry: false,
+  })
+  const history = historyQuery.data
   const query = useQuery({
     queryKey: ['admin-system-status', userId],
     queryFn: async ({ signal }) =>
@@ -110,7 +134,9 @@ export function SystemMonitor({ userId }: { userId: number }) {
           {query.isPending ? 'Загрузка показаний…' : snapshot &&
             <>Замер {dateFormat.format(new Date(snapshot.sampled_at))} по Минску</>}
         </p>
-        <Button type="button" variant="outline" size="sm" onClick={() => query.refetch()} disabled={query.isFetching}>
+        <Button type="button" variant="outline" size="sm"
+          onClick={() => { void Promise.all([query.refetch(), historyQuery.refetch()]) }}
+          disabled={query.isFetching || historyQuery.isFetching}>
           Обновить
         </Button>
       </div>
@@ -124,12 +150,49 @@ export function SystemMonitor({ userId }: { userId: number }) {
               value={`${numberFormat.format(host.load_average_1m)}${host.cpu_count ? ` · ${host.cpu_count} лог. CPU` : ''}`} />
             <Metric label="Время работы сервера"
               value={`${Math.floor(host.uptime_seconds / 86_400)} д. ${Math.floor(host.uptime_seconds / 3_600) % 24} ч.`} />
+            <Metric label={`HTTP-запросы за ${hours} ч (по замерам)`}
+              value={historyQuery.isError || history?.requests_observed == null
+                ? 'Нет данных' : numberFormat.format(history.requests_observed)} />
             {(['system', 'docker'] as const).map((disk) => {
               const usage = host.disks[disk]
               return <Metric key={disk} label={disk === 'system' ? 'Свободно на системном диске' : 'Свободно на диске Docker'}
                 value={usage ? `${gib(usage.available_bytes)} из ${gib(usage.total_bytes)} ГиБ` : 'Нет данных'} />
             })}
           </dl>
+        </>
+      )}
+      <section aria-labelledby="history-heading" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 id="history-heading" className="text-base font-semibold">Графики</h2>
+          <div role="group" aria-label="Период графиков" className="flex gap-1">
+            {periods.map((period) => (
+              <Button key={period} type="button" variant={hours === period ? 'default' : 'outline'} size="sm"
+                aria-pressed={hours === period} onClick={() => setHours(period)}>
+                {period} ч
+              </Button>
+            ))}
+          </div>
+        </div>
+        {historyQuery.isError ? <p role="status" className="text-sm text-amber-700 dark:text-amber-400">Не удалось загрузить историю.</p>
+          : historyQuery.isPending ? <p role="status" className="text-sm">Загрузка истории…</p>
+          : history?.points.length ? (
+            <div className="grid gap-3 lg:grid-cols-2">
+              <MetricChart title="Загрузка процессора" metric="cpu_percent" data={history.points}
+                binSeconds={history.bin_seconds} unit="%" ceiling={100} color="bg-blue-500" />
+              <MetricChart title="Занято оперативной памяти" metric="memory_percent" data={history.points}
+                binSeconds={history.bin_seconds} unit="%" ceiling={100} color="bg-violet-500" />
+              <MetricChart title="HTTP-запросы через Nginx" metric="requests_per_minute" data={history.points}
+                binSeconds={history.bin_seconds} unit="запр./мин" color="bg-emerald-500"
+                detail={history.requests_observed === null ? undefined
+                  : `Замерами охвачено ${numberFormat.format(history.request_seconds / 60)} мин`} />
+              <MetricChart title="Активные соединения Nginx" metric="connections" data={history.points}
+                binSeconds={history.bin_seconds} unit="соед." color="bg-cyan-500" />
+            </div>
+          ) : <p role="status" className="text-sm text-slate-500 dark:text-slate-400">История появится после первых замеров сборщика.</p>}
+      </section>
+      {snapshot && !query.isError && (
+        <section aria-labelledby="services-heading" className={panelClass}>
+          <h2 id="services-heading" className="mb-2 text-base font-semibold">Сервисы</h2>
           <p className={snapshot.api_health === 'ok' ? 'text-sm' : 'text-sm text-amber-700 dark:text-amber-400'}>
             {healthLabels[snapshot.api_health]}
           </p>
@@ -159,7 +222,7 @@ export function SystemMonitor({ userId }: { userId: number }) {
               </tbody>
             </table>
           </div>
-        </>
+        </section>
       )}
     </div>
   )

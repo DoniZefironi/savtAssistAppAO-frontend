@@ -9,6 +9,12 @@ describe('panel routes', () => {
     expect(canOpenPanelPage('/admin/audit-logs', 'operator')).toBe(false)
   })
 
+  it('allows only the superadmin to open monitoring', () => {
+    expect(canOpenPanelPage('/admin/system', 'superadmin')).toBe(true)
+    expect(canOpenPanelPage('/admin/system', 'admin')).toBe(false)
+    expect(canOpenPanelPage('/admin/system/details', 'admin')).toBe(false)
+  })
+
   it('restricts each staff role to its own panel', () => {
     expect(canOpenPanelPage('/operator/projects/32', 'operator')).toBe(true)
     expect(canOpenPanelPage('/admin/settings', 'admin')).toBe(true)
