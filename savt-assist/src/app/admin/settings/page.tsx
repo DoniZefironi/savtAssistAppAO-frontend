@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { isAxiosError } from 'axios'
 import { Activity, ChevronDown } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { cn, isSuperadminRole } from '@/lib/utils'
 import { botApi } from '@/lib/api/bot'
 import type { PromoMessage, ReindexJob } from '@/lib/api/bot'
 import { apiErrorMessage } from '@/lib/api/errors'
@@ -13,11 +13,15 @@ import { INDEX_POLL_MS } from '@/lib/index-status'
 import { Button } from '@/components/ui/button'
 import { ProjectCombobox } from '@/components/ui/project-combobox'
 import { BitrixDiagnostics } from '@/components/settings/bitrix-diagnostics'
+import { SystemMonitor } from '@/components/settings/system-monitor'
+import { useAuthStore } from '@/lib/store/auth'
 import { PillButton } from '@/components/ui/pill-button'
 import { confirmDialog } from '@/lib/store/confirm'
 import { SpinnerIcon, PlusIcon } from '@/components/ui/icons'
 
 export default function AdminSettingsPage() {
+  const user = useAuthStore((state) => state.user)
+
   return (
     <div className="flex flex-col h-full overflow-y-auto bg-slate-50 dark:bg-slate-900">
       <div className="px-3 sm:px-6 pt-4 sm:pt-6 pb-4 sm:pb-5 bg-white dark:bg-slate-900 border-b border-slate-100 dark:border-slate-700/60 shrink-0">
@@ -29,6 +33,16 @@ export default function AdminSettingsPage() {
 
       <div className="px-3 sm:px-6 py-4 sm:py-6">
         <div className="max-w-300 mx-auto w-full grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          {user && isSuperadminRole(user.role) && (
+            <div className="lg:col-span-2">
+              <Card icon={<Activity className="h-5 w-5 text-white" />}
+                iconBg="from-[#4A8FE7] to-[#1B3A72]"
+                title="Состояние системы"
+                subtitle="Ресурсы сервера и состояние сервисов">
+                <SystemMonitor userId={user.id} />
+              </Card>
+            </div>
+          )}
           <div className="lg:col-span-2">
             <BroadcastSection />
           </div>
