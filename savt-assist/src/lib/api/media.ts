@@ -164,6 +164,9 @@ export const mediaApi = {
     return uploadMultipart('/admin/photos', form)
   },
 
+  getPhotoThumbnail: (photoId: number, signal: AbortSignal): Promise<Blob> =>
+    apiClient.get<Blob>(`/admin/photos/${photoId}/thumbnail`, { responseType: 'blob', signal }).then(r => r.data),
+
   deletePhoto: (photoId: number) => apiClient.delete(`/admin/photos/${photoId}`),
 
   updatePhoto: (photoId: number, caption: string | null, sort_order: number): Promise<CabinetPhoto> =>

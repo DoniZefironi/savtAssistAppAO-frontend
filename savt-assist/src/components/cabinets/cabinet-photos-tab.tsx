@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -17,6 +17,8 @@ import { ImageIcon, PencilIcon, TrashIcon, UploadIcon, XIcon, ChevronLeftIcon, C
 // Фото привязано либо к ШУ, либо к проекту (ровно одно из двух, см.
 // README-backend.md «POST /admin/photos»). UX одинаковый, отличаются только
 // ключ кэша и пара вызовов API — поэтому одна вкладка на оба случая, а не копия.
+const GALLERY_BATCH_SIZE = 24
+
 type PhotoOwner = { kind: 'cabinet' | 'project'; id: number }
 
 export function PhotosTab({ cabinetId, isAdmin }: { cabinetId: number; isAdmin: boolean }) {
@@ -32,6 +34,7 @@ function PhotosTabCore({ owner, isAdmin }: { owner: PhotoOwner; isAdmin: boolean
   const fileRef = useRef<HTMLInputElement>(null)
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [caption, setCaption] = useState('')
+  const [visibleCount, setVisibleCount] = useState(GALLERY_BATCH_SIZE)
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<CabinetPhoto | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -39,7 +42,7 @@ function PhotosTabCore({ owner, isAdmin }: { owner: PhotoOwner; isAdmin: boolean
   const isProject = owner.kind === 'project'
   const queryKey = [isProject ? 'project-photos' : 'cabinet-photos', owner.id]
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey,
     queryFn: () => isProject ? mediaApi.listProjectPhotos(owner.id) : mediaApi.listPhotos(owner.id),
   })
@@ -161,16 +164,24 @@ function PhotosTabCore({ owner, isAdmin }: { owner: PhotoOwner; isAdmin: boolean
         </div>
       )}
 
-      {!isLoading && photos.length === 0 && (
+      {!isLoading && !isError && photos.length === 0 && (
         <div className="flex flex-col items-center justify-center py-10 text-slate-400">
           <ImageIcon className="w-8 h-8 mb-2 opacity-40" />
           <p className="text-sm">Нет фотографий</p>
         </div>
       )}
 
-      {!isLoading && photos.length > 0 && (
+      {isError && photos.length === 0 && (
+        <div className="flex flex-col items-center gap-2 py-10 text-sm text-slate-500">
+          <p>Не удалось загрузить фотографии</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>Повторить</Button>
+        </div>
+      )}
+
+      {photos.length > 0 && (
+        <>
         <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-1.5 px-6 py-4">
-          {photos.map((photo, idx) => (
+          {photos.slice(0, visibleCount).map((photo, idx) => (
             <PhotoTile
               key={photo.id}
               photo={photo}
@@ -182,6 +193,14 @@ function PhotosTabCore({ owner, isAdmin }: { owner: PhotoOwner; isAdmin: boolean
             />
           ))}
         </div>
+        {visibleCount < photos.length && (
+          <div className="flex justify-center px-6 pb-4">
+            <Button variant="outline" size="sm" onClick={() => setVisibleCount(count => count + GALLERY_BATCH_SIZE)}>
+              Показать ещё
+            </Button>
+          </div>
+        )}
+        </>
       )}
 
       {lightboxIdx !== null && (
@@ -286,12 +305,7 @@ function PhotoTile({ photo, onOpen, onDelete, onUpdate, deleting, updating }: {
     <>
     {editModal}
     <div className="relative group rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-700 aspect-square cursor-pointer" onClick={onOpen}>
-      <img
-        src={mediaApi.toFullUrl(photo.url)}
-        alt={photo.caption ?? ''}
-        loading="lazy"
-        className="w-full h-full object-cover transition-transform group-hover:scale-105"
-      />
+      <PhotoThumbnail key={photo.url.split('?', 1)[0]} photo={photo} />
       {/* Кнопки уменьшены под мелкую плитку: на 6 колонках прежние 28px
           закрывали половину превью */}
       <div className="absolute top-1 right-1 flex gap-0.5 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 transition-opacity">
@@ -322,6 +336,49 @@ function PhotoTile({ photo, onOpen, onDelete, onUpdate, deleting, updating }: {
       )}
     </div>
     </>
+  )
+}
+
+function PhotoThumbnail({ photo }: { photo: CabinetPhoto }) {
+  const tileRef = useRef<HTMLDivElement>(null)
+  const imageRef = useRef<HTMLImageElement>(null)
+  const [visible, setVisible] = useState(false)
+  const source = photo.url.split('?', 1)[0]
+  const { data: preview } = useQuery({
+    queryKey: ['photo-thumbnail', photo.id, source],
+    queryFn: ({ signal }) => mediaApi.getPhotoThumbnail(photo.id, signal),
+    enabled: visible,
+    retry: false,
+    staleTime: 5 * 60_000,
+  })
+
+  useEffect(() => {
+    const tile = tileRef.current
+    if (!tile) return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      setVisible(true)
+      observer.disconnect()
+    }, { rootMargin: '120px' })
+    observer.observe(tile)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const image = imageRef.current
+    if (!preview || !image) return
+    const url = URL.createObjectURL(preview)
+    image.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [preview])
+
+  return (
+    <div ref={tileRef} className="grid h-full w-full place-items-center">
+      {preview ? (
+        <img ref={imageRef} alt={photo.caption ?? ''} decoding="async"
+          className="h-full w-full object-cover" />
+      ) : <ImageIcon className="h-5 w-5 text-slate-400" />}
+    </div>
   )
 }
 
