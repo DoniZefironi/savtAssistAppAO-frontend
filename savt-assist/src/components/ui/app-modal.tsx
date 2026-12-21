@@ -101,14 +101,26 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
   // его перетащили в прошлый раз, как обычно ведут себя окна в ОС.
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
   const [size, setSize] = useState<{ w: number; h?: number } | null>(null)
-  const [resizing, setResizing] = useState(false)
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origX: number; origY: number; w: number } | null>(null)
-  const resizeRef = useRef<(ResizeStart & { pointerId: number }) | null>(null)
+  const resizeRef = useRef<(ResizeStart & { pointerId: number; prevUserSelect: string }) | null>(null)
+
+  const restoreUserSelect = () => {
+    const r = resizeRef.current
+    if (!r) return
+    document.body.style.userSelect = r.prevUserSelect
+    resizeRef.current = null
+  }
+
+  useEffect(() => {
+    if (!open) restoreUserSelect()
+    return restoreUserSelect
+  }, [open])
 
   const activateModal = () => {
     const wasTop = useModalStackStore.getState().stack.at(-1)?.element === boxRef.current
     bringToFront()
     if (!wasTop && boxRef.current) focusModal(boxRef.current)
+    return wasTop
   }
 
   // Pointer Capture, а не слушатели на window: без захвата pointerup,
@@ -162,12 +174,24 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
 
   const handleResizeDown = (edge: ResizeEdge) => (e: React.PointerEvent<HTMLDivElement>) => {
     e.stopPropagation()
-    activateModal()
-    if (e.button !== 0) return
     const box = boxRef.current
-    if (!box) return
-    e.preventDefault()
+    if (!box) {
+      activateModal()
+      return
+    }
+    // Снимаем реальную геометрию ДО активации окна (bringToFront меняет cascade
+    // у неактивного окна) и берём offsetWidth/offsetHeight — они не искажаются
+    // CSS-трансформациями вроде zoom-in-95.
     const rect = box.getBoundingClientRect()
+    const origW = box.offsetWidth
+    const origH = box.offsetHeight
+    const wasTop = activateModal()
+    if (e.button !== 0) return
+    e.preventDefault()
+    if (!wasTop && !pos) setPos({ x: rect.left, y: rect.top })
+
+    const prevUserSelect = document.body.style.userSelect
+    document.body.style.userSelect = 'none'
     resizeRef.current = {
       pointerId: e.pointerId,
       edge,
@@ -175,11 +199,11 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
       startY: e.clientY,
       origX: rect.left,
       origY: rect.top,
-      origW: rect.width,
-      origH: rect.height,
+      origW,
+      origH,
       hasExplicitHeight: size?.h != null,
+      prevUserSelect,
     }
-    setResizing(true)
     e.currentTarget.setPointerCapture(e.pointerId)
   }
 
@@ -187,6 +211,11 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
     const r = resizeRef.current
     if (!r || r.pointerId !== e.pointerId) return
     e.stopPropagation()
+    // setPointerCapture в Chromium на Windows может сразу прислать синтетический
+    // pointermove с нулевым сдвигом (или координатами 0,0) в момент нажатия —
+    // не трогаем геометрию окна, пока указатель реально не сдвинулся.
+    if (e.clientX === r.startX && e.clientY === r.startY) return
+    if (e.clientX === 0 && e.clientY === 0 && (Math.abs(r.startX) > 20 || Math.abs(r.startY) > 20)) return
     const next = computeModalResize(r, e.clientX, e.clientY, window.innerWidth, window.innerHeight)
     setPos({ x: next.x, y: next.y })
     setSize({ w: next.w, h: next.h })
@@ -195,8 +224,7 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
   const handleResizeEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     if (resizeRef.current?.pointerId !== e.pointerId) return
     e.stopPropagation()
-    resizeRef.current = null
-    setResizing(false)
+    restoreUserSelect()
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId)
     }
@@ -232,7 +260,7 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
         position: 'fixed',
         zIndex,
         ...(pos
-          ? { top: pos.y, left: pos.x }
+          ? { top: pos.y, left: pos.x, transform: 'none' }
           : { top: `calc(50% + ${cascade}px)`, left: `calc(50% + ${cascade}px)`, transform: 'translate(-50%, -50%)' }),
         ...(size
           ? {
@@ -249,9 +277,9 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
         // overflow-hidden перенесён на внутреннюю обёртку, чтобы невидимые
         // зоны ресайза могли слегка выходить наружу за границу рамки (как в ОС)
         // и не перекрывать скроллбар внутри окна.
-        'grid w-full max-w-[calc(100%-2rem)] sm:max-w-lg rounded-xl bg-white dark:bg-slate-800 shadow-2xl border border-slate-200 dark:border-slate-700 outline-none animate-in fade-in-0 zoom-in-95 duration-100',
+        'grid w-full max-w-[calc(100%-2rem)] sm:max-w-lg rounded-xl bg-white dark:bg-slate-800 shadow-2xl border border-slate-200 dark:border-slate-700 outline-none',
+        !pos && !size && 'animate-in fade-in-0 zoom-in-95 duration-100',
         hasExplicitHeight && 'grid-rows-[minmax(0,1fr)]',
-        resizing && 'select-none ring-1 ring-[#4A8FE7]/40',
         className
       )}
     >
