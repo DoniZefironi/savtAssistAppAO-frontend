@@ -245,3 +245,12 @@ input[type="password"]::-ms-clear {
 .theme-festive [class*="from-[#4A8FE7]"][class*="to-[#1B3A72]"] {
   background: linear-gradient(to right, var(--pride-5), var(--pride-accent)) !important;
 }
+
+/* Когда пользователь вручную изменил высоту AppModal, единственный корневой
+   блок содержимого растягивается/сжимается ровно под новую высоту окна,
+   перекрывая дефолтный max-h-[85vh] из @layer utilities. */
+[data-modal-resized-h] > :only-child {
+  height: 100%;
+  max-height: 100%;
+  min-height: 0;
+}

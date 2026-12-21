@@ -51,6 +51,18 @@ function FlyTo({ position }: { position: [number, number] | null }) {
   return null
 }
 
+function ResizeSync() {
+  const map = useMap()
+  useEffect(() => {
+    const container = map.getContainer()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => map.invalidateSize())
+    observer.observe(container)
+    return () => observer.disconnect()
+  }, [map])
+  return null
+}
+
 export function LocationPickerInner({ value, onChange }: Props) {
   const position: [number, number] | null = value ? [value.lat, value.lng] : null
   const icon = createPickerIcon()
@@ -79,6 +91,7 @@ export function LocationPickerInner({ value, onChange }: Props) {
       <AttributionControl position="bottomright" prefix={false} />
       <ClickHandler onChange={onChange} />
       <FlyTo position={position} />
+      <ResizeSync />
       {position && <Marker position={position} icon={icon} />}
     </MapContainer>
   )

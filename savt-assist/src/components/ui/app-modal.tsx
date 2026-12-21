@@ -4,6 +4,7 @@ import { Component, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, u
 import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { useModalStackStore } from '@/lib/store/modal-stack'
+import { computeModalResize, RESIZE_HANDLES, type ResizeEdge, type ResizeStart } from './app-modal-resize'
 
 interface Props {
   open: boolean
@@ -99,7 +100,16 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
   // компонента (open={bool} без размонтирования) — окно остаётся там, куда
   // его перетащили в прошлый раз, как обычно ведут себя окна в ОС.
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null)
+  const [size, setSize] = useState<{ w: number; h?: number } | null>(null)
+  const [resizing, setResizing] = useState(false)
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origX: number; origY: number; w: number } | null>(null)
+  const resizeRef = useRef<(ResizeStart & { pointerId: number }) | null>(null)
+
+  const activateModal = () => {
+    const wasTop = useModalStackStore.getState().stack.at(-1)?.element === boxRef.current
+    bringToFront()
+    if (!wasTop && boxRef.current) focusModal(boxRef.current)
+  }
 
   // Pointer Capture, а не слушатели на window: без захвата pointerup,
   // "проглоченный" чужим обработчиком (например, Leaflet-карта в вкладке
@@ -115,9 +125,7 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
     // просто два независимых соседних элемента document.body — внешнее окно
     // "захватывалось" бы вместе с вложенным без прямого клика по нему.
     e.stopPropagation()
-    const wasTop = useModalStackStore.getState().stack.at(-1)?.element === boxRef.current
-    bringToFront()
-    if (!wasTop && boxRef.current) focusModal(boxRef.current)
+    activateModal()
     const target = e.target as HTMLElement
     if (target.closest(NO_DRAG_SELECTOR)) return
     const box = boxRef.current
@@ -152,6 +160,54 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
     boxRef.current?.releasePointerCapture(e.pointerId)
   }
 
+  const handleResizeDown = (edge: ResizeEdge) => (e: React.PointerEvent<HTMLDivElement>) => {
+    e.stopPropagation()
+    activateModal()
+    if (e.button !== 0) return
+    const box = boxRef.current
+    if (!box) return
+    e.preventDefault()
+    const rect = box.getBoundingClientRect()
+    resizeRef.current = {
+      pointerId: e.pointerId,
+      edge,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: rect.left,
+      origY: rect.top,
+      origW: rect.width,
+      origH: rect.height,
+      hasExplicitHeight: size?.h != null,
+    }
+    setResizing(true)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const handleResizeMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = resizeRef.current
+    if (!r || r.pointerId !== e.pointerId) return
+    e.stopPropagation()
+    const next = computeModalResize(r, e.clientX, e.clientY, window.innerWidth, window.innerHeight)
+    setPos({ x: next.x, y: next.y })
+    setSize({ w: next.w, h: next.h })
+  }
+
+  const handleResizeEnd = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (resizeRef.current?.pointerId !== e.pointerId) return
+    e.stopPropagation()
+    resizeRef.current = null
+    setResizing(false)
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+  }
+
+  const handleResizeReset = (e: React.MouseEvent<HTMLDivElement>) => {
+    e.stopPropagation()
+    setSize(null)
+    setPos(null)
+  }
+
   if (!open || typeof document === 'undefined') return null
 
   const zIndex = 1200 + index * 10
@@ -159,6 +215,7 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
   // ровно друг на друга (совпадающие крестики закрытия и т.д.) — по клику
   // непонятно, какое окно реально под курсором.
   const cascade = index * 24
+  const hasExplicitHeight = size?.h != null
 
   return createPortal(
     <div
@@ -177,16 +234,53 @@ export function AppModal({ open, label, onClose, children, className }: Props) {
         ...(pos
           ? { top: pos.y, left: pos.x }
           : { top: `calc(50% + ${cascade}px)`, left: `calc(50% + ${cascade}px)`, transform: 'translate(-50%, -50%)' }),
+        ...(size
+          ? {
+              width: size.w,
+              maxWidth: 'calc(100vw - 16px)',
+              ...(size.h != null ? { height: size.h, maxHeight: 'calc(100vh - 16px)' } : {}),
+            }
+          : {}),
       }}
       className={cn(
         // grid — как у прежнего Popup из base-ui: без него дочерний контент
         // (напр. min-w-0 в cabinet-detail-dialog.tsx) не сжимался бы ниже
         // ширины своего содержимого и вылезал бы за рамки окна.
-        'grid w-full max-w-[calc(100%-2rem)] sm:max-w-lg rounded-xl bg-white dark:bg-slate-800 shadow-2xl border border-slate-200 dark:border-slate-700 overflow-hidden outline-none animate-in fade-in-0 zoom-in-95 duration-100',
+        // overflow-hidden перенесён на внутреннюю обёртку, чтобы невидимые
+        // зоны ресайза могли слегка выходить наружу за границу рамки (как в ОС)
+        // и не перекрывать скроллбар внутри окна.
+        'grid w-full max-w-[calc(100%-2rem)] sm:max-w-lg rounded-xl bg-white dark:bg-slate-800 shadow-2xl border border-slate-200 dark:border-slate-700 outline-none animate-in fade-in-0 zoom-in-95 duration-100',
+        hasExplicitHeight && 'grid-rows-[minmax(0,1fr)]',
+        resizing && 'select-none ring-1 ring-[#4A8FE7]/40',
         className
       )}
     >
-      <ModalErrorBoundary onClose={onClose}>{children}</ModalErrorBoundary>
+      <div
+        data-modal-resized-h={hasExplicitHeight ? '' : undefined}
+        className={cn(
+          'grid min-w-0 min-h-0 rounded-[calc(0.75rem-1px)]',
+          hasExplicitHeight ? 'grid-rows-[minmax(0,1fr)] overflow-x-hidden overflow-y-auto' : 'overflow-hidden'
+        )}
+      >
+        <ModalErrorBoundary onClose={onClose}>{children}</ModalErrorBoundary>
+      </div>
+      {RESIZE_HANDLES.map(({ edge, className: handleClassName }) => (
+        <div
+          key={edge}
+          aria-hidden="true"
+          data-no-drag
+          onPointerDown={handleResizeDown(edge)}
+          onPointerMove={handleResizeMove}
+          onPointerUp={handleResizeEnd}
+          onPointerCancel={handleResizeEnd}
+          onLostPointerCapture={handleResizeEnd}
+          onDoubleClick={handleResizeReset}
+          className={cn(
+            'absolute hidden [@media(pointer:fine)]:block touch-none',
+            handleClassName
+          )}
+        />
+      ))}
       {/* stopPropagation — та же причина, что у onPointerDown выше: клик по
           крестику вложенной модалки иначе всплыл бы по дереву React и до
           крестика модалки-предка, хотя в DOM это просто соседние элементы.
