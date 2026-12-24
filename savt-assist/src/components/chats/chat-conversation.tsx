@@ -15,15 +15,17 @@ import { ImageLightbox, attachmentPreviewLabel } from './attachment-view'
 import { chatsApi } from '@/lib/api/chats'
 import { useAuthStore } from '@/lib/store/auth'
 import { useChatNavStore } from '@/lib/store/chat-nav'
+import { useChatTypingStore, useChatTypers, formatTypingLabel, type ChatTypingEventData } from '@/lib/store/chat-typing'
 import { useVoiceRecorder } from '@/lib/hooks/use-voice-recorder'
 import { useUrgentChatIds } from '@/lib/hooks/use-urgent-chats'
 import type { Chat, ChatMessage, MessageAttachment } from '@/types'
 import type { InfiniteData } from '@tanstack/react-query'
 import { ForwardDialog } from './forward-dialog'
-import { buildRenderItems } from './build-render-items'
-import { ForwardIcon, TrashIcon } from './chat-icons'
+import { buildRenderItems, isBotSenderName } from './build-render-items'
+import { ForwardIcon, TrashIcon, TypingDots } from './chat-icons'
 import { usePinnedMessages } from './hooks/use-pinned-messages'
 import { useChatSettings } from './hooks/use-chat-settings'
+import { useSendTyping } from './hooks/use-send-typing'
 import { WALLPAPERS } from './wallpapers'
 import { ChatAttachmentsPanel } from './chat-attachments-panel'
 import { ChatHeader } from './chat-header'
@@ -38,6 +40,7 @@ import { UserDialog } from '@/components/users/user-dialog'
 const MESSAGE_EVENT_TYPES = [
   'message.created', 'message.updated', 'message.deleted',
   'message.reaction_changed', 'message.pinned', 'message.unpinned', 'message.read',
+  'chat.typing',
 ]
 
 interface Props {
@@ -278,6 +281,7 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     switch (envelope.type) {
       case 'message.created': {
         const msg = envelope.data as ChatMessage
+        useChatTypingStore.getState().clearSender(chat.id, msg.sender_id ?? null, msg.sender_id == null || isBotSenderName(msg.sender_name))
         // В режиме перехода на экране не живой хвост, поэтому «был ли внизу»
         // и счётчик новых сообщений там смысла не имеют — но сам кэш живого
         // списка ниже обновляем в любом случае.
@@ -331,9 +335,17 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
         const { message_ids } = envelope.data as { message_ids: number[]; reader_id: number }
         const idSet = new Set(message_ids)
         patchAllMessageQueries(m => idSet.has(m.id) ? { ...m, is_read: true } : m)
+        return
+      }
+      case 'chat.typing': {
+        useChatTypingStore.getState().handleEvent(
+          envelope.chat_id ?? chat.id,
+          envelope.data as ChatTypingEventData,
+          currentUser?.id,
+        )
       }
     }
-  }, [qc, chat.id, jumpMode, isNearBottom, patchAllMessageQueries])
+  }, [qc, chat.id, currentUser?.id, jumpMode, isNearBottom, patchAllMessageQueries])
 
   const synchronizeConversation = useCallback(async () => {
     const filters = { queryKey: ['messages', chat.id] }
@@ -520,6 +532,10 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     chatColors, wallpaper, customWallpaperUrl, colorScope, setColorScope,
     saveColor, saveWallpaper, uploadWallpaper, uploadingWallpaper,
   } = useChatSettings(chat.id)
+  const { notifyTyping, resetAfterSend } = useSendTyping({
+    chatId: chat.id,
+    enabled: !chat.bot_active && !chat.archived_at && !editingMessage,
+  })
 
   const { data: rawAttachments = [] } = useQuery({
     queryKey: ['chat-attachments', chat.id],
@@ -702,6 +718,7 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
     }
     const t = text.trim()
     if (!t && pendingAttachments.length === 0) return
+    resetAfterSend()
     sendMutation.mutate({ t, attachments: pendingAttachments.length > 0 ? pendingAttachments : undefined, replyToId: replyTo?.id })
   }
 
@@ -885,6 +902,8 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
   // проставляется автоматически при закрытии заявки, сбрасывается при повторном
   // открытии. Архивный чат read-only на бэкенде (POST .../messages -> 403).
   const isArchivedRequest = !!chat.archived_at
+  const activeTypers = useChatTypers(chat.id)
+  const typingLabel = formatTypingLabel(activeTypers)
   const renderItems = buildRenderItems(displayMessages, currentUser?.id ?? -1, firstUnreadId)
   const canDeleteSelected = selectedIds.size > 0 && messages.filter(m => selectedIds.has(m.id)).every(m => m.sender_id === currentUser?.id)
   const name = chatDisplayName(chat)
@@ -928,6 +947,7 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
         hideBotControls={chat.chat_type === 'service_request'}
         operatorRequested={chat.operator_requested}
         urgent={chat.operator_requested && urgentChatIds.has(chat.id)}
+        typingLabel={typingLabel}
         onAvatarClick={() => { setAttachmentsOpen(true); setAttachTab('media') }}
         onTake={() => { takeMutation.mutate(); setHeaderMenuOpen(false) }}
         takePending={takeMutation.isPending}
@@ -1056,6 +1076,20 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
             <div className="w-5 h-5 border-2 border-[#1B3A72] border-t-transparent rounded-full animate-spin" />
           </div>
         )}
+        {typingLabel && !searchOpen && (
+          <div className={cn('py-1 px-2 flex', activeTypers?.every((t) => t.role === 'bot') ? 'justify-center' : 'justify-start pl-10')}>
+            <div className={cn(
+              'inline-flex items-center gap-2 px-3 py-1.5 rounded-2xl text-xs shadow-sm border',
+              activeTypers?.every((t) => t.role === 'bot')
+                ? 'bg-indigo-50 dark:bg-indigo-900/25 border-indigo-200/70 dark:border-indigo-700/40 text-indigo-600 dark:text-indigo-300'
+                : 'bg-white dark:bg-slate-700 border-slate-200/70 dark:border-slate-600 text-slate-500 dark:text-slate-300'
+            )}>
+              {activeTypers?.every((t) => t.role === 'bot') && <Bot className="w-3.5 h-3.5 shrink-0" />}
+              <span>{typingLabel}</span>
+              <TypingDots />
+            </div>
+          </div>
+        )}
         <div ref={bottomRef} />
         </div>
       </div>
@@ -1165,7 +1199,7 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
           canSend={canSend}
           uploadingFile={uploadingFile}
           text={text}
-          onTextChange={setText}
+          onTextChange={(v) => { setText(v); notifyTyping(v) }}
           onKeyDown={handleKeyDown}
           inputDisabled={inputDisabled}
           textareaRef={textareaRef}

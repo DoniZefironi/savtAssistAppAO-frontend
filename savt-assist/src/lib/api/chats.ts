@@ -209,6 +209,10 @@ export const chatsApi = {
     await apiClient.post(`/chats/${chatId}/read`)
   },
 
+  sendTyping: async (chatId: number, active: boolean): Promise<void> => {
+    await apiClient.post(`/operator/chats/${chatId}/typing`, { active })
+  },
+
   takeChat: async (chatId: number): Promise<void> => {
     await apiClient.post(`/operator/chats/${chatId}/take`)
   },

@@ -9,13 +9,15 @@ import { ChatConversation } from './chat-conversation'
 import { chatsApi } from '@/lib/api/chats'
 import { cabinetsApi } from '@/lib/api/cabinets'
 import { useChatNavStore } from '@/lib/store/chat-nav'
+import { useAuthStore } from '@/lib/store/auth'
+import { useChatTypingStore, type ChatTypingEventData } from '@/lib/store/chat-typing'
 import { usePersistentState } from '@/lib/hooks/use-persistent-state'
-import { useRealtimeEvents } from '@/lib/hooks/use-realtime-events'
+import { useRealtimeEvents, type RealtimeEnvelope } from '@/lib/hooks/use-realtime-events'
 import { RealtimeStatus } from '@/components/ui/realtime-status'
 import { attachmentPreviewLabel } from './attachment-view'
 import type { Chat, ChatMessage } from '@/types'
 
-const CHAT_LIST_EVENT_TYPES = ['chat.created', 'chat.updated']
+const CHAT_LIST_EVENT_TYPES = ['chat.created', 'chat.updated', 'chat.typing']
 const EMPTY_CHATS: Chat[] = []
 
 const DEFAULT_WIDTH = 288
@@ -25,6 +27,7 @@ const COMPACT_SNAP = 90
 
 export function ChatsPage() {
   const qc = useQueryClient()
+  const currentUserId = useAuthStore((s) => s.user?.id)
   const [selectedChat, setSelectedChat] = useState<Chat | null>(null)
   const [showConversation, setShowConversation] = useState(false)
 
@@ -100,13 +103,28 @@ export function ChatsPage() {
     void qc.invalidateQueries({ queryKey: ['operator-chat'] })
     return qc.invalidateQueries({ queryKey: ['operator-chats'] })
   }, [qc])
+  const handleChatListEvent = useCallback((envelope: RealtimeEnvelope) => {
+    if (envelope.type === 'chat.typing') {
+      if (envelope.chat_id != null) {
+        useChatTypingStore.getState().handleEvent(
+          envelope.chat_id,
+          envelope.data as ChatTypingEventData,
+          currentUserId,
+        )
+      }
+      return
+    }
+    void refreshChats()
+  }, [currentUserId, refreshChats])
   const synchronizeChats = useCallback(async () => {
     const filters = { queryKey: ['operator-chats'] }
     await qc.cancelQueries({ ...filters, predicate: (query) => query.state.data === undefined })
     void qc.invalidateQueries({ queryKey: ['operator-chat'] })
     await qc.invalidateQueries(filters, { throwOnError: true })
   }, [qc])
-  const chatsConnection = useRealtimeEvents('/operator/events/chats', CHAT_LIST_EVENT_TYPES, refreshChats, synchronizeChats)
+  const chatsConnection = useRealtimeEvents('/operator/events/chats', CHAT_LIST_EVENT_TYPES, handleChatListEvent, synchronizeChats)
+
+  useEffect(() => () => { useChatTypingStore.getState().clearAll() }, [])
 
   const { data: cabinetsData } = useQuery({
     queryKey: ['cabinets-for-chat'],

@@ -49,6 +49,12 @@ describe('ChatHeader: кто отвечает', () => {
   it('идёт запрос «Взять чат» — на кнопке многоточие', () => {
     expect(render({ takePending: true })).toContain('>...<')
   })
+
+  it('показывает индикатор набора текста вместо статического статуса', () => {
+    const html = render({ botActive: true, typingLabel: 'Ася печатает' })
+    expect(html).toContain('Ася печатает')
+    expect(html).not.toContain('Бот отвечает')
+  })
 })
 
 describe('ChatHeader: ожидание оператора', () => {

@@ -48,6 +48,15 @@ export function OpenExtIcon() {
 export function DownloadSmIcon() {
   return <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" /></svg>
 }
+export function TypingDots({ className }: { className?: string }) {
+  return (
+    <span className={`inline-flex items-center gap-0.5 shrink-0 ${className ?? ''}`} aria-hidden="true">
+      <span className="w-1 h-1 rounded-full bg-current animate-bounce [animation-duration:1s]" />
+      <span className="w-1 h-1 rounded-full bg-current animate-bounce [animation-duration:1s] [animation-delay:150ms]" />
+      <span className="w-1 h-1 rounded-full bg-current animate-bounce [animation-duration:1s] [animation-delay:300ms]" />
+    </span>
+  )
+}
 export function HeaderMenuItem({ icon, onClick, danger, children }: { icon: React.ReactNode; onClick: () => void; danger?: boolean; children: React.ReactNode }) {
   return (
     <button onClick={onClick}

@@ -2,7 +2,7 @@
 
 import { Pin, PinOff, Trash2, Ban, Bot, User } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { SearchIcon, DotsVerticalIcon, HeaderMenuItem } from './chat-icons'
+import { SearchIcon, DotsVerticalIcon, HeaderMenuItem, TypingDots } from './chat-icons'
 
 interface Props {
   onBack?: () => void
@@ -21,6 +21,7 @@ interface Props {
   hideBotControls?: boolean
   operatorRequested: boolean
   urgent?: boolean
+  typingLabel?: string | null
   onAvatarClick: () => void
   onTake: () => void
   takePending: boolean
@@ -43,7 +44,7 @@ interface Props {
 // самый заметный визуально блок шапки — см. разбор декомпозиции chat-conversation.tsx.
 export function ChatHeader({
   onBack, searchOpen, searchInput, onSearchInputChange, onToggleSearch,
-  name, avatarBg, AvatarIcon, botActive, hideBotControls, operatorRequested, urgent, onAvatarClick,
+  name, avatarBg, AvatarIcon, botActive, hideBotControls, operatorRequested, urgent, typingLabel, onAvatarClick,
   onTake, takePending, onReturnToBot, returnToBotPending,
   headerMenuOpen, onToggleHeaderMenu, headerMenuRef,
   pinnedCount, onJumpToPinned, onUnpinAll, onClearHistory, onDeleteChat, canDeleteChat,
@@ -72,7 +73,12 @@ export function ChatHeader({
               <p className="font-semibold text-slate-800 dark:text-slate-100 text-sm truncate">{name}</p>
               {/* overflow-hidden — без него длинный статус не обрезался, а вылезал поверх кнопок справа */}
               <div className="flex items-center gap-2 mt-0.5 min-w-0 overflow-hidden">
-                {!hideBotControls && (botActive
+                {typingLabel ? (
+                  <span className="text-xs text-[#4A8FE7] dark:text-blue-400 font-medium flex items-center gap-1.5 min-w-0 shrink">
+                    <TypingDots />
+                    <span className="truncate">{typingLabel}</span>
+                  </span>
+                ) : !hideBotControls && (botActive
                   ? <span className="text-xs text-slate-400 flex items-center gap-1 min-w-0 shrink"><span className="inline-block w-1.5 h-1.5 bg-green-400 rounded-full shrink-0" /><span className="truncate">Бот отвечает</span></span>
                   : <span className="text-xs text-blue-500 flex items-center gap-1 min-w-0 shrink"><span className="inline-block w-1.5 h-1.5 bg-blue-500 rounded-full shrink-0" /><span className="truncate">Оператор отвечает</span></span>
                 )}

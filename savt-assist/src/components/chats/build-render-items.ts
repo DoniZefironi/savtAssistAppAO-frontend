@@ -3,6 +3,10 @@ import type { ChatMessage } from '@/types'
 const GROUP_GAP_MS = 5 * 60 * 1000
 const BOT_NAMES = new Set(['Ася', 'Bot', 'bot', 'Asya'])
 
+export function isBotSenderName(name?: string | null): boolean {
+  return BOT_NAMES.has(name ?? '')
+}
+
 export type RenderItem =
   | { type: 'date'; date: Date }
   | { type: 'unread-divider' }

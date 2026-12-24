@@ -7,6 +7,7 @@ const urgent = new Set<number>()
 vi.mock('@/lib/hooks/use-urgent-chats', () => ({ useUrgentChatIds: () => urgent }))
 
 import { ChatListPanel } from './chat-list-panel'
+import { useChatTypingStore } from '@/lib/store/chat-typing'
 
 function chat(over: Partial<Chat> & { id: number }): Chat {
   return {
@@ -60,6 +61,19 @@ describe('ChatListPanel', () => {
     expect(html).toContain('Проверьте датчик S1')
     expect(html).not.toContain('**')
     expect(html).not.toContain('`')
+  })
+
+  it('показывает статус «печатает» вместо превью последнего сообщения', () => {
+    useChatTypingStore.getState().handleEvent(1, {
+      active: true,
+      user_id: null,
+      sender_name: 'Ася',
+      sender_role: 'bot',
+    })
+    const html = render([chat({ id: 1, user_name: 'Иван', last_message_text: 'Старое сообщение' })])
+    expect(html).toContain('Ася печатает')
+    expect(html).not.toContain('Старое сообщение')
+    useChatTypingStore.getState().clearAll()
   })
 
   it('непрочитанных больше 99 — «99+»', () => {

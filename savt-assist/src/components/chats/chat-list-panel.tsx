@@ -8,9 +8,11 @@ import { cn } from '@/lib/utils'
 import { chatsApi } from '@/lib/api/chats'
 import type { MessageSearchResult } from '@/lib/api/chats'
 import { useChatNavStore } from '@/lib/store/chat-nav'
+import { useChatTypers, formatTypingLabel } from '@/lib/store/chat-typing'
 import { useUrgentChatIds } from '@/lib/hooks/use-urgent-chats'
 import type { Chat } from '@/types'
 import { chatDisplayName, sortChats, stripMarkdown } from './chat-utils'
+import { TypingDots } from './chat-icons'
 
 // Закреп чата — личный для каждого, кто его видит (см. is_pinned в Chat). Внутри
 // очереди operator_requested пин не перекрывает: это реально ждущие обращения,
@@ -279,6 +281,8 @@ function ChatRow({ chat, selected, urgent, onSelect }: { chat: Chat; selected: b
   const hasUnread = chat.unread_count > 0
   const isWaiting = chat.operator_requested
   const togglePin = useTogglePinChat()
+  const activeTypers = useChatTypers(chat.id)
+  const typingLabel = formatTypingLabel(activeTypers)
 
   return (
     <div
@@ -327,9 +331,16 @@ function ChatRow({ chat, selected, urgent, onSelect }: { chat: Chat; selected: b
         </div>
 
         <div className="flex items-center justify-between gap-2 mt-0.5">
-          <p className={cn('text-xs truncate', selected ? 'text-white/70' : 'text-slate-500 dark:text-slate-400')}>
-            {stripMarkdown(chat.last_message_text)}
-          </p>
+          {typingLabel ? (
+            <p className={cn('text-xs truncate flex items-center gap-1.5 font-medium', selected ? 'text-white/90' : 'text-[#4A8FE7] dark:text-blue-400')}>
+              <TypingDots />
+              <span className="truncate">{typingLabel}</span>
+            </p>
+          ) : (
+            <p className={cn('text-xs truncate', selected ? 'text-white/70' : 'text-slate-500 dark:text-slate-400')}>
+              {stripMarkdown(chat.last_message_text)}
+            </p>
+          )}
           <div className="flex items-center gap-1 shrink-0">
             {urgent && !selected && <span className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase">Срочно</span>}
             {isWaiting && !selected && <span className={cn('w-2 h-2 rounded-full', urgent ? 'bg-red-500' : 'bg-amber-500')} />}
