@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Chat } from '@/types'
-import { chatDisplayName, sortChats } from './chat-utils'
+import { chatDisplayName, sortChats, stripMarkdown } from './chat-utils'
 
 function chat(over: Partial<Chat> & { id: number }): Chat {
   return {
@@ -88,5 +88,22 @@ describe('sortChats', () => {
     const list = [chat({ id: 1 }), chat({ id: 2, operator_requested: true })]
     sortChats(list, none)
     expect(ids(list)).toEqual([1, 2])
+  })
+})
+
+describe('stripMarkdown', () => {
+  it('убирает базовую Markdown-разметку для превью', () => {
+    expect(stripMarkdown('**Важно:** проверьте *питание* и `26_001/1/data`')).toBe('Важно: проверьте питание и 26_001/1/data')
+    expect(stripMarkdown('> Выдержка из паспорта\n> вторая строка')).toBe('Выдержка из паспорта вторая строка')
+    expect(stripMarkdown('### Заголовок\n- Пункт 1\n* Пункт 2')).toBe('Заголовок Пункт 1 Пункт 2')
+    expect(stripMarkdown('Смотрите [документацию](https://helper.savt.by)')).toBe('Смотрите документацию')
+    expect(stripMarkdown('> # Вложенный заголовок')).toBe('Вложенный заголовок')
+  })
+
+  it('чистит обрезанные на конце маркеры и не портит технические значения', () => {
+    expect(stripMarkdown('**Незакрытый жирный текст…')).toBe('Незакрытый жирный текст…')
+    expect(stripMarkdown('ШУ 26_218-2, ток 2 * 3 = 6 А')).toBe('ШУ 26_218-2, ток 2 * 3 = 6 А')
+    expect(stripMarkdown(null)).toBe('')
+    expect(stripMarkdown(undefined)).toBe('')
   })
 })

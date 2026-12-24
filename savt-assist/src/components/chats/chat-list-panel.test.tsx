@@ -51,6 +51,17 @@ describe('ChatListPanel', () => {
     expect(html).toContain('>3<')
   })
 
+  it('очищает Markdown-разметку в превью последнего сообщения', () => {
+    const html = render([chat({
+      id: 1,
+      user_name: 'Иван',
+      last_message_text: '> **Проверьте** *датчик* `S1`',
+    })])
+    expect(html).toContain('Проверьте датчик S1')
+    expect(html).not.toContain('**')
+    expect(html).not.toContain('`')
+  })
+
   it('непрочитанных больше 99 — «99+»', () => {
     expect(render([chat({ id: 1, unread_count: 150 })])).toContain('99+')
   })

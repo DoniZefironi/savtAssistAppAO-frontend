@@ -7,6 +7,7 @@ import { Package, FileText, MessageCircle, Folder } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { chatsApi } from '@/lib/api/chats'
 import { chatDisplayName } from './chat-list-panel'
+import { stripMarkdown } from './chat-utils'
 import type { Chat, ChatAttachment, ChatMessage, MessageAttachment } from '@/types'
 
 function toMessageAttachment(a: ChatAttachment): MessageAttachment | null {
@@ -101,7 +102,7 @@ export function ForwardDialog({ messages, currentChatId, onClose }: { messages: 
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-slate-800 dark:text-slate-200 truncate">{chatDisplayName(c)}</p>
-                {c.last_message_text && <p className="text-xs text-slate-400 truncate">{c.last_message_text}</p>}
+                {c.last_message_text && <p className="text-xs text-slate-400 truncate">{stripMarkdown(c.last_message_text)}</p>}
               </div>
             </button>
             )

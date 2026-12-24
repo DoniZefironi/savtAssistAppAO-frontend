@@ -4,6 +4,43 @@ function truncate(s: string, n: number): string {
   return s.length > n ? `${s.slice(0, n).trimEnd()}…` : s
 }
 
+export function stripMarkdown(text: string | null | undefined): string {
+  if (!text) return ''
+
+  let out = text
+    // Ограждённые блоки кода: убираем ```lang и закрывающие ```, оставляя содержимое
+    .replace(/```[^\n]*\n?([\s\S]*?)```/g, '$1')
+    // Изображения ![alt](url) и ссылки [label](url) -> текстовая подпись
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    // Цитаты (> ...), затем заголовки (#..######) и маркеры списков (- / * / +) в начале строк
+    .replace(/^[ \t]*(?:>[ \t]?)+/gm, '')
+    .replace(/^[ \t]*#{1,6}[ \t]+/gm, '')
+    .replace(/^[ \t]*[-*+][ \t]+/gm, '')
+    // Инлайн-код `...`
+    .replace(/`([^`\n]+)`/g, '$1')
+    // Жирный+курсив, жирный, курсив, зачёркнутый
+    .replace(/\*\*\*([\s\S]+?)\*\*\*/g, '$1')
+    .replace(/\*\*([\s\S]+?)\*\*/g, '$1')
+    .replace(/(^|[^\w])___([^_]+?)___(?=[^\w]|$)/g, '$1$2')
+    .replace(/(^|[^\w])__([^_]+?)__(?=[^\w]|$)/g, '$1$2')
+    .replace(/\*([^*\n]+?)\*/g, (match, inner: string) =>
+      inner.startsWith(' ') || inner.endsWith(' ') ? match : inner
+    )
+    .replace(/(^|[^\w])_([^_\n]+?)_(?=[^\w]|$)/g, (match, prefix: string, inner: string) =>
+      inner.startsWith(' ') || inner.endsWith(' ') ? match : `${prefix}${inner}`
+    )
+    .replace(/~~([^~\n]+?)~~/g, '$1')
+    // Хвосты незакрытой разметки (например, если бэкенд обрезал last_message_text)
+    .replace(/\*\*+/g, '')
+    .replace(/`+/g, '')
+    .replace(/(^|\s)\*(?=\S)/g, '$1')
+    .replace(/(?<=\S)\*(?=\s|$)/g, '')
+
+  out = out.replace(/\s+/g, ' ').trim()
+  return out
+}
+
 export function chatDisplayName(chat: Chat): string {
   const user = chat.user_name ?? null
   if (chat.chat_type === 'cabinet') {

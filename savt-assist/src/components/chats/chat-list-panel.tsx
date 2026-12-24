@@ -10,7 +10,7 @@ import type { MessageSearchResult } from '@/lib/api/chats'
 import { useChatNavStore } from '@/lib/store/chat-nav'
 import { useUrgentChatIds } from '@/lib/hooks/use-urgent-chats'
 import type { Chat } from '@/types'
-import { chatDisplayName, sortChats } from './chat-utils'
+import { chatDisplayName, sortChats, stripMarkdown } from './chat-utils'
 
 // Закреп чата — личный для каждого, кто его видит (см. is_pinned в Chat). Внутри
 // очереди operator_requested пин не перекрывает: это реально ждущие обращения,
@@ -198,7 +198,7 @@ export function ChatListPanel({ chats, selectedId, onSelect, onSelectChatId, loa
                       <span className="text-[10px] text-slate-400 shrink-0">{formatTime(item.created_at)}</span>
                     </div>
                     <p className="text-xs text-slate-500 dark:text-slate-400 mb-0.5 truncate">{item.sender_name}</p>
-                    <p className="text-sm text-slate-700 dark:text-slate-200 line-clamp-2 leading-snug">{item.text}</p>
+                    <p className="text-sm text-slate-700 dark:text-slate-200 line-clamp-2 leading-snug">{stripMarkdown(item.text)}</p>
                   </div>
                 </button>
               ))
@@ -328,7 +328,7 @@ function ChatRow({ chat, selected, urgent, onSelect }: { chat: Chat; selected: b
 
         <div className="flex items-center justify-between gap-2 mt-0.5">
           <p className={cn('text-xs truncate', selected ? 'text-white/70' : 'text-slate-500 dark:text-slate-400')}>
-            {chat.last_message_text ?? ''}
+            {stripMarkdown(chat.last_message_text)}
           </p>
           <div className="flex items-center gap-1 shrink-0">
             {urgent && !selected && <span className="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase">Срочно</span>}

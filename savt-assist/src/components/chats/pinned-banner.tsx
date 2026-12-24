@@ -2,6 +2,7 @@
 
 import { Paperclip, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { stripMarkdown } from './chat-utils'
 import type { ChatMessage } from '@/types'
 
 interface Props {
@@ -33,7 +34,7 @@ export function PinnedBanner({ activePin, pinnedMessages, activePinIdx, onAdvanc
         </p>
         <p className="text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-1">
           {!activePin.text && <Paperclip className="w-3 h-3 shrink-0" />}
-          {activePin.text || 'Вложение'}
+          {stripMarkdown(activePin.text) || 'Вложение'}
         </p>
       </div>
       <button onClick={(e) => { e.stopPropagation(); onUnpin(activePin.id) }}

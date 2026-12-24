@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { Paperclip, Image as ImageIcon, MapPin, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { SendIcon, PaperclipIcon, MicIcon, StickerIcon } from './chat-icons'
+import { stripMarkdown } from './chat-utils'
 import type { useVoiceRecorder } from '@/lib/hooks/use-voice-recorder'
 import { isLocationAttachment, type ChatMessage, type MessageAttachment } from '@/types'
 
@@ -130,7 +131,7 @@ export function ChatComposer({
               {editingMessage
                 ? (editingMessage.text ?? '')
                 : replyTo!.text
-                ? replyTo!.text
+                ? stripMarkdown(replyTo!.text)
                 : replyTo!.attachments?.length
                 ? <><Paperclip className="w-3 h-3 shrink-0" />Вложение</>
                 : ''}

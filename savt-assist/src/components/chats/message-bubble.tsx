@@ -4,6 +4,8 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Bot, Paperclip } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { AttachmentView } from './attachment-view'
+import { ChatMarkdown } from './chat-markdown'
+import { stripMarkdown } from './chat-utils'
 import type { ChatMessage } from '@/types'
 
 const QUICK_EMOJIS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🔥', '🎉']
@@ -183,8 +185,8 @@ export const MessageBubble = React.memo(function MessageBubble({
           )}
           <div
             className={cn(
-              'rounded-2xl px-2 py-2 shadow-sm border',
-              !botBubbleColor && 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-200/70 dark:border-indigo-700/40',
+              'rounded-2xl px-3.5 py-2.5 shadow-sm border',
+              !botBubbleColor && 'bg-indigo-50 dark:bg-indigo-900/20 border-indigo-200/70 dark:border-indigo-700/40 text-slate-800 dark:text-slate-100',
               botBubbleColor && 'border-transparent',
               selectMode && isSelected && 'ring-2 ring-[#1B3A72]'
             )}
@@ -200,17 +202,24 @@ export const MessageBubble = React.memo(function MessageBubble({
               <>
                 {message.reply_to_message_id != null && replyMsg && (
                   <div
-                    className={cn('mb-2 pl-2 border-l-2 rounded py-0.5 cursor-pointer overflow-hidden min-w-0', !botBubbleColor && 'border-indigo-300 dark:border-indigo-600 bg-indigo-100/50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50')}
+                    className={cn('mb-2 pl-2 border-l-2 rounded py-0.5 cursor-pointer overflow-hidden min-w-0 text-left', !botBubbleColor && 'border-indigo-300 dark:border-indigo-600 bg-indigo-100/50 dark:bg-indigo-900/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50')}
                     style={botBubbleColor && effectiveBotText ? { borderColor: hexToRgba(effectiveBotText, 0.4), backgroundColor: hexToRgba(effectiveBotText, 0.12) } : undefined}
                     onClick={() => onScrollToMessage?.(message.reply_to_message_id!)}
                   >
                     <p className={cn('text-xs font-semibold truncate', !botBubbleColor && 'text-indigo-600 dark:text-indigo-400')} style={{ opacity: botBubbleColor ? 0.85 : undefined }}>{replyMsg.sender_name}</p>
                     <p className={cn('text-xs truncate', !botBubbleColor && 'text-slate-500 dark:text-slate-400')} style={{ opacity: botBubbleColor ? 0.65 : undefined }}>
-                      {replyMsg.deleted_at ? 'Сообщение удалено' : replyMsg.text || (replyMsg.attachments?.length ? <><Paperclip className="inline w-3 h-3 -mt-0.5 mr-1" />Вложение</> : '')}
+                      {replyMsg.deleted_at ? 'Сообщение удалено' : stripMarkdown(replyMsg.text) || (replyMsg.attachments?.length ? <><Paperclip className="inline w-3 h-3 -mt-0.5 mr-1" />Вложение</> : '')}
                     </p>
                   </div>
                 )}
-                {hasText && <p className="text-sm whitespace-pre-wrap leading-relaxed text-center" style={{ ...(fontSize ? { fontSize: `${fontSize}px` } : {}), ...(effectiveBotText ? { color: effectiveBotText } : {}) }}>{message.text}</p>}
+                {hasText && (
+                  <ChatMarkdown
+                    content={message.text!}
+                    variant="bot"
+                    fontSize={fontSize}
+                    textColor={effectiveBotText}
+                  />
+                )}
                 {hasAttachments && (
                   <div className={cn('space-y-1.5', hasText && 'mt-2')}>
                     {message.attachments.map((a, i) => (
@@ -327,7 +336,7 @@ export const MessageBubble = React.memo(function MessageBubble({
           ) : (
             <div
               className={cn(
-                'relative px-2 py-2 text-sm break-all shadow-sm w-fit max-w-full',
+                'relative px-3 py-2 text-sm wrap-break-word shadow-sm w-fit max-w-full',
                 isOwn
                   ? [!ownBubbleColor && 'bg-[#1B3A72]', !effectiveOwnText && 'text-white', isLastInGroup ? 'rounded-2xl rounded-br-sm' : 'rounded-2xl', 'ml-auto']
                   : [!otherBubbleColor && 'bg-white dark:bg-slate-700', !effectiveOtherText && 'text-slate-800 dark:text-slate-100', isLastInGroup ? 'rounded-2xl rounded-bl-sm' : 'rounded-2xl'],
@@ -359,7 +368,7 @@ export const MessageBubble = React.memo(function MessageBubble({
                       <>
                         <p className="text-xs font-semibold" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '240px', opacity: 0.85 }}>{replyMsg.sender_name}</p>
                         <p className="text-xs" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '240px', opacity: 0.65 }}>
-                          {replyMsg.deleted_at ? 'Сообщение удалено' : replyMsg.text || (replyMsg.attachments?.length ? <><Paperclip className="inline w-3 h-3 -mt-0.5 mr-1" />Вложение</> : '')}
+                          {replyMsg.deleted_at ? 'Сообщение удалено' : stripMarkdown(replyMsg.text) || (replyMsg.attachments?.length ? <><Paperclip className="inline w-3 h-3 -mt-0.5 mr-1" />Вложение</> : '')}
                         </p>
                       </>
                     ) : (
@@ -368,7 +377,14 @@ export const MessageBubble = React.memo(function MessageBubble({
                   </div>
                 )
               })()}
-              {hasText && <p className="whitespace-pre-wrap leading-relaxed break-all" style={{ ...(fontSize ? { fontSize: `${fontSize}px` } : {}), ...(effectiveOwnText && isOwn ? { color: effectiveOwnText } : effectiveOtherText && !isOwn ? { color: effectiveOtherText } : {}) }}>{renderLinks(message.text!, isOwn)}</p>}
+              {hasText && (
+                <ChatMarkdown
+                  content={message.text!}
+                  variant={isOwn ? 'own' : 'other'}
+                  fontSize={fontSize}
+                  textColor={isOwn ? effectiveOwnText : effectiveOtherText}
+                />
+              )}
               {hasAttachments && (
                 <div className={cn('space-y-1.5', hasText && 'mt-2')}>
                   {message.attachments.map((a, i) => (
@@ -409,33 +425,6 @@ export const MessageBubble = React.memo(function MessageBubble({
   </>
   )
 })
-
-function renderLinks(text: string, isOwn: boolean): React.ReactNode[] {
-  const URL_RE = /https?:\/\/[^\s]+/g
-  const parts: React.ReactNode[] = []
-  let last = 0
-  let match: RegExpExecArray | null
-  URL_RE.lastIndex = 0
-  while ((match = URL_RE.exec(text)) !== null) {
-    if (match.index > last) parts.push(text.slice(last, match.index))
-    const url = match[0]
-    parts.push(
-      <a
-        key={match.index}
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={cn('underline hover:opacity-80 break-all', isOwn ? 'text-white/90' : 'text-[#1B3A72] dark:text-blue-400')}
-        onClick={e => e.stopPropagation()}
-      >
-        {url}
-      </a>
-    )
-    last = match.index + url.length
-  }
-  if (last < text.length) parts.push(text.slice(last))
-  return parts
-}
 
 function groupReactions(reactions: { emoji: string; user_id: number }[]) {
   const map = new Map<string, number[]>()
