@@ -904,6 +904,11 @@ export function ChatConversation({ chat, onBack, onMessagesLoaded, onChatDeleted
   const isArchivedRequest = !!chat.archived_at
   const activeTypers = useChatTypers(chat.id)
   const typingLabel = formatTypingLabel(activeTypers)
+  useEffect(() => {
+    if (typingLabel && !searchOpen && isNearBottom()) {
+      bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+    }
+  }, [typingLabel, searchOpen, isNearBottom])
   const renderItems = buildRenderItems(displayMessages, currentUser?.id ?? -1, firstUnreadId)
   const canDeleteSelected = selectedIds.size > 0 && messages.filter(m => selectedIds.has(m.id)).every(m => m.sender_id === currentUser?.id)
   const name = chatDisplayName(chat)

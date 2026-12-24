@@ -95,19 +95,28 @@ export function subscribeToRealtimeEvents(
         } catch { /* Пропускаем некорректные данные события. */ }
       }
 
-      for (const type of eventTypes) {
-        stream.addEventListener(type, (event: MessageEvent<string>) => {
-          if (source !== stream) return
-          let envelope: RealtimeEnvelope
-          try {
-            envelope = JSON.parse(event.data)
-          } catch {
-            return
-          }
-          if (queuedEvents) queuedEvents.push(envelope)
-          else dispatchEvent(envelope)
-        })
+      const allowedTypes = new Set(eventTypes)
+      const handleMessage = (event: MessageEvent<string>, expectedType?: string) => {
+        if (source !== stream) return
+        let envelope: RealtimeEnvelope
+        try {
+          envelope = JSON.parse(event.data)
+        } catch {
+          return
+        }
+        if (!envelope || typeof envelope !== 'object') return
+        if (!envelope.type && expectedType) envelope.type = expectedType
+        if (!expectedType && !allowedTypes.has(envelope.type)) return
+        if (queuedEvents) queuedEvents.push(envelope)
+        else dispatchEvent(envelope)
       }
+
+      for (const type of eventTypes) {
+        stream.addEventListener(type, (event: MessageEvent<string>) => handleMessage(event, type))
+      }
+      // Фолбэк на безымянные SSE-события (без строки `event:` — только `data: {"type":...}`):
+      // по спецификации SSE onmessage не вызывается для именованных событий, так что дублей не будет.
+      stream.onmessage = (event: MessageEvent<string>) => handleMessage(event)
 
       stream.onerror = () => { if (source === stream) retry() }
     } catch (error) {

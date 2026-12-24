@@ -25,9 +25,9 @@ export const TYPING_FALLBACK_TTL_MS = 8_000
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
-function typerKey(data: Pick<ChatTypingEventData, 'user_id' | 'sender_role' | 'sender_name'>): string {
+function typerKey(data: Pick<ChatTypingEventData, 'user_id' | 'sender_role'>): string {
   if (data.sender_role === 'bot' || data.user_id == null) {
-    return `bot:${data.sender_name || 'Ася'}`
+    return 'bot'
   }
   return `user:${data.user_id}`
 }
@@ -47,9 +47,8 @@ function clearTimer(chatId: number, key: string) {
 
 export function formatTypingLabel(typers: readonly ActiveTyper[] | undefined): string | null {
   if (!typers || typers.length === 0) return null
-  if (typers.length === 1) return `${typers[0].name} печатает`
-  if (typers.length === 2) return `${typers[0].name} и ${typers[1].name} печатают`
-  return `${typers[0].name} и ещё ${typers.length - 1} печатают`
+  if (typers.length === 1) return `${typers[0].name} печатает…`
+  return `${typers[0].name} и ещё ${typers.length - 1} печатают…`
 }
 
 interface ChatTypingState {
@@ -63,10 +62,11 @@ interface ChatTypingState {
 export const useChatTypingStore = create<ChatTypingState>((set, get) => ({
   byChat: {},
 
-  handleEvent: (chatId, data, currentUserId) => {
-    if (!Number.isFinite(chatId)) return
+  handleEvent: (rawChatId, data, currentUserId) => {
+    const chatId = Number(rawChatId)
+    if (!Number.isFinite(chatId) || !data || typeof data !== 'object') return
     // Свои события отфильтровываем (у бота user_id: null, он не отфильтруется).
-    if (data.user_id != null && currentUserId != null && data.user_id === currentUserId) return
+    if (data.user_id != null && currentUserId != null && Number(data.user_id) === currentUserId) return
 
     const key = typerKey(data)
     clearTimer(chatId, key)
